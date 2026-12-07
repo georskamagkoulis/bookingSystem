@@ -152,10 +152,9 @@
             <property name="allowMissingParamTags" value="false"/>
             <property name="allowMissingReturnTag" value="false"/>
         </module>
-        <module name="JavadocStyle">
-            <property name="checkFirstSentence" value="true"/>
-            <property name="checkEmptyJavadoc" value="true"/>
-        </module>
+        <!-- JavadocStyle was removed in Checkstyle 14. SummaryJavadoc still requires a
+             non-empty first sentence ending with a period, but the old HTML well-formedness
+             check (unclosed or badly nested tags) is no longer enforced. -->
         <module name="SummaryJavadoc">
             <property name="forbiddenSummaryFragments"
                       value="^\s*(This (class|method|interface|record|enum)|A class that|Class that|Method that)"/>
