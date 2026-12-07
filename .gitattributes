@@ -1,0 +1,5 @@
+# Use LF line endings in the repository so Checkstyle behaves the same on Windows and in CI.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.jar binary
