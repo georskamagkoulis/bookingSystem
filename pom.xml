@@ -25,7 +25,7 @@
         <!-- Code quality tooling -->
         <quality.checkstyle-plugin.version>3.6.0</quality.checkstyle-plugin.version>
         <quality.checkstyle.version>10.21.0</quality.checkstyle.version>
-        <quality.pmd-plugin.version>3.26.0</quality.pmd-plugin.version>
+        <quality.pmd-plugin.version>3.28.0</quality.pmd-plugin.version>
         <quality.spotbugs-plugin.version>4.9.3.0</quality.spotbugs-plugin.version>
         <quality.findsecbugs.version>1.13.0</quality.findsecbugs.version>
         <quality.jacoco.version>0.8.13</quality.jacoco.version>
