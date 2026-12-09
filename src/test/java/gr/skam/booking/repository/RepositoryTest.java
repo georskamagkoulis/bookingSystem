@@ -1,13 +1,16 @@
 package gr.skam.booking.repository;
 
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 import gr.skam.booking.entity.Booking;
 import gr.skam.booking.entity.BookingStatus;
 import gr.skam.booking.entity.Business;
 import gr.skam.booking.entity.Customer;
+import gr.skam.booking.entity.OpeningHours;
 import gr.skam.booking.entity.ServiceOffering;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +39,7 @@ class RepositoryTest {
     private final ServiceOfferingRepository offerings;
     private final CustomerRepository customers;
     private final BookingRepository bookings;
+    private final OpeningHoursRepository openingHours;
 
     private Business barber;
     private Business salon;
@@ -44,12 +48,13 @@ class RepositoryTest {
 
     RepositoryTest(TestEntityManager em, BusinessRepository businesses,
             ServiceOfferingRepository offerings, CustomerRepository customers,
-            BookingRepository bookings) {
+            BookingRepository bookings, OpeningHoursRepository openingHours) {
         this.em = em;
         this.businesses = businesses;
         this.offerings = offerings;
         this.customers = customers;
         this.bookings = bookings;
+        this.openingHours = openingHours;
     }
 
     @BeforeEach
@@ -144,5 +149,45 @@ class RepositoryTest {
                 MONDAY_9.toLocalDate().atStartOfDay(), TUESDAY_0);
 
         assertThat(result).containsExactly(first);
+    }
+
+    @Test
+    void lockingLookupFindsBusinessBySlug() {
+        assertThat(businesses.findBySlugForUpdate("kostas-barber")).contains(barber);
+        assertThat(businesses.findBySlugForUpdate("unknown")).isEmpty();
+    }
+
+    @Test
+    void findsBookingsThatOverlapASlot() {
+        Booking nineToHalfPast = em.persist(new Booking(haircut, nikos, MONDAY_9, CREATED_AT));
+        em.flush();
+
+        assertThat(bookings.findConfirmedOverlapping(barber.getId(),
+                MONDAY_9.plusMinutes(15), MONDAY_9.plusMinutes(45)))
+                .containsExactly(nineToHalfPast);
+        assertThat(bookings.findConfirmedOverlapping(barber.getId(),
+                MONDAY_9.plusMinutes(30), MONDAY_9.plusMinutes(60)))
+                .isEmpty();
+        assertThat(bookings.findConfirmedOverlapping(barber.getId(),
+                MONDAY_9.minusMinutes(30), MONDAY_9))
+                .isEmpty();
+    }
+
+    @Test
+    void listsOpeningPeriodsOfOneWeekdaySortedByTime() {
+        OpeningHours evening = em.persist(new OpeningHours(barber, DayOfWeek.MONDAY,
+                LocalTime.of(17, 0), LocalTime.of(21, 0)));
+        OpeningHours morning = em.persist(new OpeningHours(barber, DayOfWeek.MONDAY,
+                LocalTime.of(9, 0), LocalTime.of(14, 0)));
+        em.persist(new OpeningHours(barber, DayOfWeek.TUESDAY,
+                LocalTime.of(9, 0), LocalTime.of(14, 0)));
+        em.flush();
+
+        assertThat(openingHours.findByBusinessIdAndDayOfWeekOrderByOpensAt(barber.getId(),
+                DayOfWeek.MONDAY))
+                .containsExactly(morning, evening);
+        assertThat(openingHours.findByBusinessIdAndDayOfWeekOrderByOpensAt(barber.getId(),
+                DayOfWeek.SUNDAY))
+                .isEmpty();
     }
 }

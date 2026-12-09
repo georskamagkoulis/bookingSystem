@@ -106,6 +106,21 @@ public class Booking {
     }
 
     /**
+     * Tells whether this booking blocks the time slot {@code [start, end)}.
+     *
+     * <p>Both intervals are half-open, so a booking that ends at 10:30 does not overlap
+     * one that starts at 10:30. A cancelled booking never overlaps anything.
+     *
+     * @param start the start of the other slot
+     * @param end the end of the other slot, exclusive; should be after {@code start}
+     * @return {@code true} if this booking is active and shares at least one minute with
+     *         the slot
+     */
+    public boolean overlaps(LocalDateTime start, LocalDateTime end) {
+        return isActive() && startsAt.isBefore(end) && start.isBefore(endsAt);
+    }
+
+    /**
      * Tells whether this booking was made at the given business.
      *
      * <p>Used to stop one shop's owner from reading or changing another shop's bookings.

@@ -30,4 +30,26 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             order by b.startsAt""")
     List<Booking> findConfirmedStartingBetween(long businessId, LocalDateTime from,
             LocalDateTime to);
+
+    /**
+     * Lists the confirmed bookings of a business that share time with a slot.
+     *
+     * <p>Uses the same half-open rule as {@link Booking#overlaps}: a booking overlaps
+     * {@code [from, to)} when it starts before {@code to} and ends after {@code from}.
+     * Unlike {@link #findConfirmedStartingBetween}, this also finds a booking that
+     * started before the slot and is still running.
+     *
+     * @param businessId the id of the business
+     * @param from the start of the slot
+     * @param to the end of the slot, exclusive; should be after {@code from}
+     * @return the overlapping bookings sorted by start time; empty if the slot is free
+     */
+    @Query("""
+            select b from Booking b
+            where b.business.id = :businessId
+              and b.status = gr.skam.booking.entity.BookingStatus.CONFIRMED
+              and b.startsAt < :to and b.endsAt > :from
+            order by b.startsAt""")
+    List<Booking> findConfirmedOverlapping(long businessId, LocalDateTime from,
+            LocalDateTime to);
 }
