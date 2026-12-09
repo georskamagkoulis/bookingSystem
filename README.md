@@ -26,9 +26,15 @@ calls this API with `fetch`.
 
 Requirements: JDK 21 or newer and Maven 3.9+.
 
+The owners' login tokens are signed with a secret key that only the environment provides.
+Without it the application refuses to start:
+
 ```bash
+export BOOKING_JWT_SECRET="$(openssl rand -base64 32)"
 mvn spring-boot:run
 ```
+
+The `dev` profile below needs no key: it makes a random one at every start.
 
 The API starts on `http://localhost:8080`. Check that it is up:
 
@@ -45,6 +51,10 @@ To start with a demo shop (`demo-barber`, three services, split opening hours), 
 ```bash
 mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
+
+The `dev` profile also has a demo owner login for `demo-barber`:
+`owner@demo-barber.test` with password `demo-barber-2026`. These are public, fake
+credentials for local testing only. **Never run a real deployment with the `dev` profile.**
 
 ### Calling the API from the booking page (CORS)
 
@@ -106,6 +116,38 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details:
 | `409` | The slot overlaps an existing booking |
 | `422` | The start is in the past, or the appointment does not fit in the opening hours |
 
+### Owner endpoints
+
+Owners log in with email and password and get a token (JWT) that lasts 2 hours. Every
+owner request sends it in the `Authorization` header. The shop always comes from the
+token, never from the URL, so an owner can only see and change their own shop's bookings.
+
+| Method | Path | Result |
+|---|---|---|
+| `POST` | `/api/auth/login` | `200` `{"token": "...", "expiresAt": "..."}`; `401` for any wrong login |
+| `GET` | `/api/owner/bookings?date=2026-03-02` | `200` that day's bookings, cancelled ones included, with customer contact details |
+| `POST` | `/api/owner/bookings/{id}/cancel` | `200` the cancelled booking; `404` if it is not your shop's; `422` if it has already started |
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"owner@demo-barber.test","password":"demo-barber-2026"}' | jq -r .token)
+curl -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/api/owner/bookings?date=2026-03-02'
+```
+
+A missing, expired or invalid token gets `401`; a valid token without owner rights gets
+`403`. Both answers are problem details and never say why the token failed. There is no
+public sign-up: owner accounts are created by the operator. The owner endpoints have no
+CORS rules yet, so the booking page cannot call them from a browser.
+
+Tokens are checked against the database on every request: disabling an account, or
+revoking its tokens, takes effect immediately, before the token expires. If the signing
+key ever leaks, set a new `BOOKING_JWT_SECRET` and restart: every token issued so far
+stops working and owners log in again.
+
+Login has no rate limiting yet, and every attempt costs a BCrypt check. Limits per IP
+and per email are required before the API goes online (stage 7).
+
 ## Quality checks
 
 One command runs every check, locally and in CI:
@@ -145,6 +187,6 @@ src/main/java/gr/skam/booking/
 - [x] 2. Data model: entities, repositories, DTOs
 - [x] 3. Booking logic: available slots, no overlaps, validation, error handling
 - [x] 4. Booking page: the `barbershop-template` form calls the API (CORS)
-- [ ] 5. Owner login: Spring Security with JWT, booking management
+- [x] 5. Owner login: Spring Security with JWT, booking management
 - [ ] 6. Reminders: email 24 hours before, with `@Scheduled`
 - [ ] 7. Deploy: PostgreSQL, hosting, first real shop
