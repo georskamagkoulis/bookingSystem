@@ -1,0 +1,152 @@
+package gr.skam.booking.entity;
+
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.Objects;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+
+/**
+ * One appointment of a customer for a service offering.
+ *
+ * <p>The slot is the half-open interval {@code [startsAt, endsAt)} in the shop's local
+ * time (Europe/Athens). The end time is copied from the offering's duration when the
+ * booking is made, so later changes to the duration do not move existing appointments.
+ */
+@Entity
+@Table(name = "booking",
+        indexes = @Index(name = "idx_booking_business_start",
+                columnList = "business_id, starts_at"))
+public class Booking {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    // Duplicated from the offering so that "bookings of a shop per day" needs no join.
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "business_id", nullable = false)
+    private Business business;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "service_offering_id", nullable = false)
+    private ServiceOffering serviceOffering;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "customer_id", nullable = false)
+    private Customer customer;
+
+    @Column(name = "starts_at", nullable = false)
+    private LocalDateTime startsAt;
+
+    @Column(name = "ends_at", nullable = false)
+    private LocalDateTime endsAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private BookingStatus status;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    /** Required by JPA, which instantiates entities through reflection. */
+    protected Booking() {
+    }
+
+    /**
+     * Creates a confirmed booking that is not yet saved.
+     *
+     * <p>Only checks that the parts fit together. Whether the slot is free or inside
+     * opening hours is a business rule of the service layer.
+     *
+     * @param serviceOffering what is booked; its business becomes the booking's business
+     * @param customer who booked; must belong to the same business as the offering
+     * @param startsAt the start of the appointment in the shop's local time
+     * @param createdAt the instant the booking was made, taken from the injected clock
+     * @throws NullPointerException if any argument is {@code null}
+     * @throws IllegalArgumentException if the customer belongs to another business
+     */
+    public Booking(ServiceOffering serviceOffering, Customer customer, LocalDateTime startsAt,
+            Instant createdAt) {
+        this.serviceOffering = Objects.requireNonNull(serviceOffering, "serviceOffering");
+        this.customer = Objects.requireNonNull(customer, "customer");
+        this.startsAt = Objects.requireNonNull(startsAt, "startsAt");
+        this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
+        this.business = serviceOffering.getBusiness();
+        if (!customer.belongsTo(business)) {
+            throw new IllegalArgumentException("customer belongs to another business");
+        }
+        this.endsAt = startsAt.plusMinutes(serviceOffering.getDurationMinutes());
+        this.status = BookingStatus.CONFIRMED;
+    }
+
+    /** Frees the slot. Cancelling an already cancelled booking changes nothing. */
+    public void cancel() {
+        status = BookingStatus.CANCELLED;
+    }
+
+    /**
+     * Tells whether the booking still holds its time slot.
+     *
+     * @return {@code true} unless the booking was cancelled
+     */
+    public boolean isActive() {
+        return status == BookingStatus.CONFIRMED;
+    }
+
+    /**
+     * Tells whether this booking was made at the given business.
+     *
+     * <p>Used to stop one shop's owner from reading or changing another shop's bookings.
+     *
+     * @param other the business to compare with; must not be {@code null}
+     * @return {@code true} if both refer to the same saved business row
+     */
+    public boolean belongsTo(Business other) {
+        return Objects.equals(business.getId(), other.getId());
+    }
+
+    /**
+     * Returns the id of the booked offering without loading the offering row.
+     *
+     * @return the offering's id, or {@code null} if the offering is not saved yet
+     */
+    public Long getServiceOfferingId() {
+        return serviceOffering.getId();
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public Customer getCustomer() {
+        return customer;
+    }
+
+    public LocalDateTime getStartsAt() {
+        return startsAt;
+    }
+
+    public LocalDateTime getEndsAt() {
+        return endsAt;
+    }
+
+    public BookingStatus getStatus() {
+        return status;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+}
