@@ -106,6 +106,16 @@ public class Booking {
     }
 
     /**
+     * Tells whether the appointment has started by the given time.
+     *
+     * @param now the current local time of the shop, from the injected clock
+     * @return {@code true} if the start time is not after {@code now}
+     */
+    public boolean hasStarted(LocalDateTime now) {
+        return !startsAt.isAfter(now);
+    }
+
+    /**
      * Tells whether this booking blocks the time slot {@code [start, end)}.
      *
      * <p>Both intervals are half-open, so a booking that ends at 10:30 does not overlap
@@ -139,6 +149,42 @@ public class Booking {
      */
     public Long getServiceOfferingId() {
         return serviceOffering.getId();
+    }
+
+    /**
+     * Returns the name of the booked offering; loads the offering if needed.
+     *
+     * @return the offering's name
+     */
+    public String getServiceName() {
+        return serviceOffering.getName();
+    }
+
+    /**
+     * Returns the customer's name; loads the customer if needed.
+     *
+     * @return the customer's full name
+     */
+    public String getCustomerName() {
+        return customer.getFullName();
+    }
+
+    /**
+     * Returns the customer's phone; loads the customer if needed.
+     *
+     * @return the customer's phone
+     */
+    public String getCustomerPhone() {
+        return customer.getPhone();
+    }
+
+    /**
+     * Returns the customer's email; loads the customer if needed.
+     *
+     * @return the customer's email
+     */
+    public String getCustomerEmail() {
+        return customer.getEmail();
     }
 
     public Long getId() {
