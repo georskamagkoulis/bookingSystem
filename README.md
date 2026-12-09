@@ -17,7 +17,8 @@ calls this API with `fetch`.
 | Area | Choice |
 |---|---|
 | Language | Java 21 |
-| Framework | Spring Boot 4.2 (Web MVC, Data JPA, Validation) |
+| Framework | Spring Boot 4.2 (Web MVC, Data JPA, Validation, Security) |
+| Login | JWT bearer tokens (HS256), checked by Spring Security's OAuth2 resource server |
 | Database | H2 in memory for development; PostgreSQL planned for production |
 | Build | Maven |
 | Quality | Checkstyle, PMD + CPD, SpotBugs + FindSecBugs, JaCoCo |
@@ -170,15 +171,81 @@ The code style rules are described in [`docs/CODE_STYLE.md`](docs/CODE_STYLE.md)
 
 ## Project structure
 
+Packages follow the layers: a request goes down from `controller` to `service` to
+`repository`, and each layer talks only to the one below it.
+
 ```
 src/main/java/gr/skam/booking/
-├── config/       Spring configuration (e.g. the shared Clock)
-├── controller/   HTTP endpoints
-├── dto/          Request and response records
-├── entity/       JPA entities: Business, ServiceOffering, OpeningHours, Customer, Booking
-├── exception/    Custom exceptions, mapped to HTTP statuses in the controller layer
-├── repository/   Spring Data repositories, always scoped to one business
-└── service/      Booking rules: free slots, overlaps, opening hours
+├── BookingSystemApplication.java   Entry point
+├── config/        Spring setup
+│   ├── TimeConfig            The one Clock every time calculation uses (Europe/Athens)
+│   ├── CorsProperties        Which web pages may call the public API from a browser
+│   ├── SecurityConfig        Who may call which endpoint; CORS rules; password hashing
+│   ├── JwtProperties         Token key and lifetime, checked at startup
+│   ├── JwtConfig             Signs and checks tokens (algorithm, expiry, issuer, claims)
+│   ├── TokenIssuer           Builds the token handed out at login
+│   ├── TokenClaims           Claim names shared by issuer and checker
+│   ├── OwnerTokenConverter   Checks the owner account in the database on every request
+│   ├── OwnerPrincipal        The logged-in owner: owner id and business id
+│   └── ProblemResponses      The security layer's 401 and 403 answers
+├── controller/    HTTP only: URLs, JSON, status codes
+│   ├── HealthController       GET /api/health
+│   ├── CatalogController      Public shop details and services
+│   ├── BookingController      Public free slots and new bookings
+│   ├── AuthController         Owner login
+│   ├── OwnerBookingController Owner's list and cancel
+│   └── ApiExceptionHandler    Exceptions → problem details (400/401/404/409/422)
+├── service/       Business rules, one transaction per public method
+│   ├── CatalogService / DefaultCatalogService
+│   ├── BookingService / DefaultBookingService            Free slots, overlaps, opening hours
+│   ├── AuthService / DefaultAuthService                  Login and owner accounts
+│   ├── OwnerBookingService / DefaultOwnerBookingService  Owner's view, always per business
+│   └── ShopLookup             Shared "find the shop or 404"
+├── repository/    Spring Data JPA queries, always scoped to one business
+├── entity/        Business, ServiceOffering, OpeningHours, Customer, Booking,
+│                  BookingStatus, OwnerAccount
+├── dto/           Request and response records (no entity ever leaves the API)
+└── exception/     ResourceNotFound (404), BookingConflict (409), InvalidBooking (422),
+                   InvalidCredentials (401)
+
+src/main/resources/
+├── application.properties       Settings; secrets only from environment variables
+├── application-dev.properties   "dev" profile: demo data, localhost CORS, random token key
+└── dev-data.sql                 Demo shop, services, opening hours and owner login
+```
+
+### How a request flows
+
+Public booking, `POST /api/businesses/demo-barber/bookings`:
+
+1. Spring Security (`SecurityConfig`) lets it through: it is a public endpoint.
+2. `BookingController` turns the JSON into a `BookingRequest`; Bean Validation checks it
+   (400 if a field is wrong).
+3. `DefaultBookingService.book` locks the shop's row, checks the start is in the future,
+   inside opening hours and free, then saves the `Customer` and `Booking`.
+4. A rule that fails throws a custom exception; `ApiExceptionHandler` turns it into a
+   problem detail (404, 409 or 422). Success returns 201 with a `BookingResponse`.
+
+Owner request, `GET /api/owner/bookings?date=...` with `Authorization: Bearer <token>`:
+
+1. Spring Security reads the token; `JwtConfig`'s decoder checks signature, algorithm,
+   expiry, issuer and claims (401 if any fails).
+2. `OwnerTokenConverter` loads the `OwnerAccount` and checks it is enabled, still manages
+   that business and the token was not revoked; it creates the `OwnerPrincipal`.
+3. `SecurityConfig` requires the owner scope (403 without it).
+4. `OwnerBookingController` passes `OwnerPrincipal.businessId()` to
+   `OwnerBookingService`, which queries only that business's bookings.
+
+### Tests
+
+```
+src/test/java/gr/skam/booking/
+├── entity/       OwnerAccountTest: token revocation rules
+├── repository/   RepositoryTest: queries against H2
+├── service/      Booking rules against H2 with a fixed clock
+├── config/       Startup checks of CORS and JWT settings; WebSecurityTestConfig for web tests
+├── controller/   Web layer with mocked services: JSON, statuses, CORS, every token check
+└── OwnerFlowIntegrationTest   The whole app: login, owner endpoints, shop isolation
 ```
 
 ## Roadmap
