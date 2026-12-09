@@ -1,0 +1,55 @@
+package gr.skam.booking.service;
+
+import java.time.LocalDate;
+
+import gr.skam.booking.dto.AvailableSlotsResponse;
+import gr.skam.booking.dto.BookingRequest;
+import gr.skam.booking.dto.BookingResponse;
+import gr.skam.booking.exception.BookingConflictException;
+import gr.skam.booking.exception.InvalidBookingException;
+import gr.skam.booking.exception.ResourceNotFoundException;
+
+/**
+ * The schedule of a business: which times are free, and booking one of them.
+ *
+ * <p>A business has one appointment at a time: bookings may not overlap any confirmed
+ * booking of the same business, whatever the offering. Times are local to the shop.
+ */
+public interface BookingService {
+
+    /**
+     * Lists the free start times of an offering on one day.
+     *
+     * <p>Candidate times start at each opening period's start and repeat every 15
+     * minutes. A time is free when the whole appointment fits inside the period, it is
+     * still in the future, and it overlaps no confirmed booking. The result is a
+     * snapshot: a time may be taken by someone else before the customer books it.
+     *
+     * @param slug the URL identifier of the business
+     * @param offeringId the offering to book
+     * @param date the day, in the shop's local calendar
+     * @return the free start times in ascending order
+     * @throws ResourceNotFoundException if the business does not exist, or the offering
+     *         does not exist, is inactive or belongs to another business
+     */
+    AvailableSlotsResponse availableSlots(String slug, long offeringId, LocalDate date);
+
+    /**
+     * Books an appointment for a customer of a business.
+     *
+     * <p>A customer is recognised by phone; a new phone creates a new customer, a known
+     * phone reuses the stored customer and its stored name and email. Bookings of the
+     * same business are made one after the other, so two requests for the same slot
+     * cannot both succeed.
+     *
+     * @param slug the URL identifier of the business
+     * @param request the validated booking request
+     * @return the confirmed booking
+     * @throws ResourceNotFoundException if the business does not exist, or the offering
+     *         does not exist, is inactive or belongs to another business
+     * @throws InvalidBookingException if the start is not in the future, or the
+     *         appointment does not fit inside one opening period of that day
+     * @throws BookingConflictException if the slot overlaps a confirmed booking
+     */
+    BookingResponse book(String slug, BookingRequest request);
+}
