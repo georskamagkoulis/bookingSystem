@@ -1,0 +1,22 @@
+-- Demo shop for local development only (profile "dev"). Fake data, no real people.
+INSERT INTO business (name, slug, phone)
+VALUES ('Demo Barber', 'demo-barber', '2100000000');
+
+INSERT INTO service_offering (business_id, name, duration_minutes, price_cents, active)
+SELECT id, 'Haircut', 30, 1200, TRUE FROM business WHERE slug = 'demo-barber';
+INSERT INTO service_offering (business_id, name, duration_minutes, price_cents, active)
+SELECT id, 'Beard trim', 15, 800, TRUE FROM business WHERE slug = 'demo-barber';
+INSERT INTO service_offering (business_id, name, duration_minutes, price_cents, active)
+SELECT id, 'Haircut and beard', 45, 1800, TRUE FROM business WHERE slug = 'demo-barber';
+
+-- Monday to Saturday mornings; split schedule with evenings on Tue, Thu and Fri.
+INSERT INTO opening_hours (business_id, day_of_week, opens_at, closes_at)
+SELECT b.id, d.weekday, TIME '09:00:00', TIME '14:00:00'
+FROM business b,
+     (VALUES ('MONDAY'), ('TUESDAY'), ('WEDNESDAY'), ('THURSDAY'), ('FRIDAY'),
+             ('SATURDAY')) AS d(weekday)
+WHERE b.slug = 'demo-barber';
+INSERT INTO opening_hours (business_id, day_of_week, opens_at, closes_at)
+SELECT b.id, d.weekday, TIME '17:00:00', TIME '21:00:00'
+FROM business b, (VALUES ('TUESDAY'), ('THURSDAY'), ('FRIDAY')) AS d(weekday)
+WHERE b.slug = 'demo-barber';
