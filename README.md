@@ -39,6 +39,46 @@ curl http://localhost:8080/api/health
 
 The development database is in memory: it is created at startup and lost on shutdown.
 
+To start with a demo shop (`demo-barber`, three services, split opening hours), use the
+`dev` profile:
+
+```bash
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+## API
+
+All times are local to the shop (Europe/Athens), in ISO format without a zone.
+
+| Method | Path | Result |
+|---|---|---|
+| `GET` | `/api/health` | `200` API status |
+| `GET` | `/api/businesses/{slug}` | `200` public details of the shop |
+| `GET` | `/api/businesses/{slug}/services` | `200` active services, sorted by name |
+| `GET` | `/api/businesses/{slug}/services/{id}/slots?date=2026-03-02` | `200` free start times (every 15 minutes) |
+| `POST` | `/api/businesses/{slug}/bookings` | `201` the confirmed booking |
+
+Booking request:
+
+```json
+{
+  "serviceOfferingId": 1,
+  "startsAt": "2026-03-02T10:00:00",
+  "fullName": "Nikos Papadopoulos",
+  "phone": "6912345678",
+  "email": "nikos@example.com"
+}
+```
+
+Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details:
+
+| Status | When |
+|---|---|
+| `400` | Malformed JSON or invalid fields; `errors` holds one message per field |
+| `404` | Unknown shop, or a service that is inactive or belongs to another shop |
+| `409` | The slot overlaps an existing booking |
+| `422` | The start is in the past, or the appointment does not fit in the opening hours |
+
 ## Quality checks
 
 One command runs every check, locally and in CI:
@@ -66,15 +106,17 @@ src/main/java/gr/skam/booking/
 ├── config/       Spring configuration (e.g. the shared Clock)
 ├── controller/   HTTP endpoints
 ├── dto/          Request and response records
-├── entity/       JPA entities: Business, ServiceOffering, Customer, Booking
-└── repository/   Spring Data repositories, always scoped to one business
+├── entity/       JPA entities: Business, ServiceOffering, OpeningHours, Customer, Booking
+├── exception/    Custom exceptions, mapped to HTTP statuses in the controller layer
+├── repository/   Spring Data repositories, always scoped to one business
+└── service/      Booking rules: free slots, overlaps, opening hours
 ```
 
 ## Roadmap
 
 - [x] 1. Setup: Spring Boot, quality checks, health endpoint
 - [x] 2. Data model: entities, repositories, DTOs
-- [ ] 3. Booking logic: available slots, no overlaps, validation, error handling
+- [x] 3. Booking logic: available slots, no overlaps, validation, error handling
 - [ ] 4. Booking page: the `barbershop-template` form calls the API (CORS)
 - [ ] 5. Owner login: Spring Security with JWT, booking management
 - [ ] 6. Reminders: email 24 hours before, with `@Scheduled`

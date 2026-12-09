@@ -24,7 +24,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * <p>Extending {@link ResponseEntityExceptionHandler} gives Spring's own exceptions
  * (malformed JSON, missing parameters, wrong types) a 400 problem detail as well, so
  * every error of the API has the same shape:
- * {@code {"status":409,"title":"Conflict","detail":"...","instance":"/api/..."}}.
+ * {@code {"status":409,"title":"Conflict","detail":"..."}}.
  * Any other exception falls through to Spring Boot's 500 response, which hides the
  * stack trace from clients.
  */
