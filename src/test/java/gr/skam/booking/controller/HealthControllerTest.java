@@ -1,13 +1,13 @@
 package gr.skam.booking.controller;
 
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 
+import gr.skam.booking.config.WebSecurityTestConfig;
+import gr.skam.booking.repository.OwnerAccountRepository;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
@@ -17,10 +17,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Web-layer tests for {@link HealthController}: only the MVC slice is started.
  */
 @WebMvcTest(HealthController.class)
+@MockitoBean(types = OwnerAccountRepository.class)
+@Import(WebSecurityTestConfig.class)
 class HealthControllerTest {
 
     /** Fixed moment every test sees as "now", so the response is predictable. */
-    private static final Instant FIXED_NOW = Instant.parse("2026-01-15T10:00:00Z");
+    private static final Instant FIXED_NOW = WebSecurityTestConfig.NOW;
 
     private final MockMvcTester mvc;
 
@@ -44,15 +46,4 @@ class HealthControllerTest {
                 .isEqualTo(FIXED_NOW.toString()); 
     }
 
-    /**
-     * Replaces the application clock in this slice, which does not load {@code TimeConfig}.
-     */
-    @TestConfiguration
-    static class FixedClockConfig {
-
-        @Bean
-        Clock clock() {
-            return Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
-        }
-    }
 }

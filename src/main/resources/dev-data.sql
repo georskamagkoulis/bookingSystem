@@ -21,3 +21,11 @@ INSERT INTO opening_hours (business_id, day_of_week, opens_at, closes_at)
 SELECT b.id, d.weekday, TIME '17:00:00', TIME '21:00:00'
 FROM business b, (VALUES ('TUESDAY'), ('THURSDAY'), ('FRIDAY')) AS d(weekday)
 WHERE b.slug = 'demo-barber';
+
+-- Demo owner login, dev only: owner@demo-barber.test / demo-barber-2026 (see README).
+-- The hash was made with the application's own PasswordEncoder (BCrypt, cost 10).
+INSERT INTO owner_account (business_id, email, password_hash, enabled, tokens_valid_from)
+SELECT id, 'owner@demo-barber.test',
+       '{bcrypt}$2a$10$hqHXWSfcWIjKhD8LIxFs6eouMTRRWwhGVHfqUdx1A7ZVRvlwoxP7a',
+       TRUE, TIMESTAMP WITH TIME ZONE '2026-01-01 00:00:00+00:00'
+FROM business WHERE slug = 'demo-barber';

@@ -5,6 +5,7 @@ import java.util.TreeMap;
 
 import gr.skam.booking.exception.BookingConflictException;
 import gr.skam.booking.exception.InvalidBookingException;
+import gr.skam.booking.exception.InvalidCredentialsException;
 import gr.skam.booking.exception.ResourceNotFoundException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -45,6 +46,15 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail handleInvalidBooking(InvalidBookingException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT,
                 ex.getMessage());
+    }
+
+    // Every 401 names its login scheme (RFC 9110), like the security layer's 401.
+    @ExceptionHandler(InvalidCredentialsException.class)
+    ResponseEntity<ProblemDetail> handleInvalidCredentials(InvalidCredentialsException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
+                        ex.getMessage()));
     }
 
     /**

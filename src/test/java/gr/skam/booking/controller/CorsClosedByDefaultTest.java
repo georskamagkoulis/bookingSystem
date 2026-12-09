@@ -2,10 +2,13 @@ package gr.skam.booking.controller;
 
 import java.util.List;
 
+import gr.skam.booking.config.WebSecurityTestConfig;
+import gr.skam.booking.repository.OwnerAccountRepository;
 import gr.skam.booking.service.BookingService;
 import gr.skam.booking.service.CatalogService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -19,10 +22,12 @@ import static org.mockito.BDDMockito.given;
  * Checks the production default: with no origins configured, no site may call the API.
  *
  * <p>Spring's own CORS defaults allow every origin; this guards against them coming back,
- * for example after a Spring upgrade or a change in {@code WebConfig}.
+ * for example after a Spring upgrade or a change in {@code SecurityConfig}.
  */
 @WebMvcTest({BookingController.class, CatalogController.class})
-@MockitoBean(types = {BookingService.class, CatalogService.class})
+@MockitoBean(types = {BookingService.class, CatalogService.class,
+        OwnerAccountRepository.class})
+@Import(WebSecurityTestConfig.class)
 @TestPropertySource(properties = "booking.cors.allowed-origins=")
 class CorsClosedByDefaultTest {
 

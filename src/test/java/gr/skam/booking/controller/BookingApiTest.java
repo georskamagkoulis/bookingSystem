@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
+import gr.skam.booking.config.WebSecurityTestConfig;
 import gr.skam.booking.dto.AvailableSlotsResponse;
 import gr.skam.booking.dto.BookingRequest;
 import gr.skam.booking.dto.BookingResponse;
@@ -14,10 +15,12 @@ import gr.skam.booking.entity.BookingStatus;
 import gr.skam.booking.exception.BookingConflictException;
 import gr.skam.booking.exception.InvalidBookingException;
 import gr.skam.booking.exception.ResourceNotFoundException;
+import gr.skam.booking.repository.OwnerAccountRepository;
 import gr.skam.booking.service.BookingService;
 import gr.skam.booking.service.CatalogService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -36,7 +39,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
  * package; here only the HTTP translation matters.
  */
 @WebMvcTest({BookingController.class, CatalogController.class})
-@MockitoBean(types = {BookingService.class, CatalogService.class})
+@MockitoBean(types = {BookingService.class, CatalogService.class,
+        OwnerAccountRepository.class})
+@Import(WebSecurityTestConfig.class)
 class BookingApiTest {
 
     private static final String SLUG = "kostas-barber";

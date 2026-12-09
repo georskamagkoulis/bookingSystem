@@ -2,12 +2,15 @@ package gr.skam.booking.controller;
 
 import java.util.List;
 
+import gr.skam.booking.config.WebSecurityTestConfig;
 import gr.skam.booking.dto.ServiceOfferingResponse;
 import gr.skam.booking.exception.BookingConflictException;
+import gr.skam.booking.repository.OwnerAccountRepository;
 import gr.skam.booking.service.BookingService;
 import gr.skam.booking.service.CatalogService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
@@ -27,7 +30,9 @@ import static org.mockito.BDDMockito.given;
  * {@code POST} with a JSON body; if it fails, the browser never sends the real request.
  */
 @WebMvcTest({BookingController.class, CatalogController.class})
-@MockitoBean(types = {BookingService.class, CatalogService.class})
+@MockitoBean(types = {BookingService.class, CatalogService.class,
+        OwnerAccountRepository.class})
+@Import(WebSecurityTestConfig.class)
 @TestPropertySource(properties = "booking.cors.allowed-origins=" + CorsTest.PAGE)
 class CorsTest {
 
@@ -118,6 +123,18 @@ class CorsTest {
 
         assertThat(result).hasStatus(409);
         assertThat(result).headers().hasValue(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, PAGE);
+    }
+
+    @Test
+    void ownerEndpointsGetNoCorsUntilThereIsAnOwnerPage() {
+        MvcTestResult result = mvc.options().uri("/api/owner/bookings?date=2026-03-09")
+                .header(HttpHeaders.ORIGIN, PAGE)
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization")
+                .exchange();
+
+        assertThat(result).headers().doesNotContainHeader(
+                HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN);
     }
 
     private MvcTestResult preflight(String origin, String method) {
