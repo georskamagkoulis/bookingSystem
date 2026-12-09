@@ -46,6 +46,33 @@ To start with a demo shop (`demo-barber`, three services, split opening hours), 
 mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
+### Calling the API from the booking page (CORS)
+
+Browsers let a page on another origin call the API only if the API allows that origin.
+The allowed origins are set with one environment variable, comma separated:
+
+```bash
+BOOKING_CORS_ALLOWED_ORIGINS=https://example.github.io
+```
+
+Each value is an exact origin: `https://`, a host and an optional port, with no path, no
+trailing slash and no query. For a GitHub Pages project site such as
+`https://user.github.io/barbershop-template`, the origin is just `https://user.github.io`.
+Plain `http://` is accepted only for `localhost`. Anything else, including `*` and `null`
+(the origin of pages opened from `file://`), stops the application at startup with a
+clear message, instead of failing later in the browser. When the variable is not set, no
+other site can call the API. Only `GET` and `POST` with a `Content-Type` header are
+allowed, without cookies.
+
+CORS is a browser rule, not access control: `curl` or a script can still call the public
+endpoints. Rate limiting is needed before the API goes online.
+
+The `dev` profile allows `http://localhost:5500`. To try the booking form of
+`barbershop-template` locally, start the API with the `dev` profile, serve the template on
+port 5500 (VS Code Live Server, or `python -m http.server 5500` in its folder) and open
+`http://localhost:5500` (not `127.0.0.1`). Opening `index.html` by double click does not
+work, because its origin is `null`.
+
 ## API
 
 All times are local to the shop (Europe/Athens), in ISO format without a zone.
@@ -117,7 +144,7 @@ src/main/java/gr/skam/booking/
 - [x] 1. Setup: Spring Boot, quality checks, health endpoint
 - [x] 2. Data model: entities, repositories, DTOs
 - [x] 3. Booking logic: available slots, no overlaps, validation, error handling
-- [ ] 4. Booking page: the `barbershop-template` form calls the API (CORS)
+- [x] 4. Booking page: the `barbershop-template` form calls the API (CORS)
 - [ ] 5. Owner login: Spring Security with JWT, booking management
 - [ ] 6. Reminders: email 24 hours before, with `@Scheduled`
 - [ ] 7. Deploy: PostgreSQL, hosting, first real shop
