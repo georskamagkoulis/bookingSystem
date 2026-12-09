@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Use after the user fills TODO gaps and before every commit in booking-system. Reviews Java code against the project rules (Spring singletons, minimal visibility, SOLID, Law of Demeter, English Javadoc, course style guide), runs mvn verify and reads the quality reports. Read-only; explains why and points to the spot instead of rewriting the code.
+description: Use before every commit in booking-system. Reviews Java code against the project rules (Spring singletons, minimal visibility, SOLID, Law of Demeter, English Javadoc, course style guide), runs mvn verify and reads the quality reports. Read-only; explains why and points to the spot instead of rewriting the code.
 tools: Read, Grep, Glob, Bash
 ---
 

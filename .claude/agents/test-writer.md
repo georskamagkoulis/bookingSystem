@@ -1,6 +1,6 @@
 ---
 name: test-writer
-description: Use from roadmap stage 3 onward to write JUnit 5 tests for booking-system, especially booking logic (overlaps, opening hours, cancellations, time zones). Uses a fixed Clock, fixed edge-case data, no sleeps or randomness. Leaves one or two assertions as TODO(Skam) and asks the user to predict results before running.
+description: Use from roadmap stage 3 onward to write JUnit 5 tests for booking-system, especially booking logic (overlaps, opening hours, cancellations, time zones). Uses a fixed Clock, fixed edge-case data, no sleeps or randomness. Writes complete tests with no gaps for the user.
 tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 
@@ -36,12 +36,7 @@ tools: Read, Grep, Glob, Write, Edit, Bash
 - Υπενθύμιση: στέλνεται ακριβώς μία φορά, όχι για ακυρωμένες, όχι για παρελθόν.
 - Ταυτόχρονες κρατήσεις για το ίδιο slot (για προχωρημένο στάδιο: unique constraint ή optimistic locking στη βάση).
 
-## Τρόπος μάθησης
-1. Γράψε τα tests, αλλά άφησε **1-2 assertions** ως κενό:
-   ```java
-   // TODO(Skam): Assert that the service throws BookingConflictException.
-   ```
-2. **Πριν** τα τρέξεις, ρώτα: «Ποια tests περιμένεις να αποτύχουν και γιατί;».
-3. Τρέξε `mvn -B -ntp test` και σύγκρινε με την πρόβλεψή του. Εξήγησε κάθε αποτυχία.
-4. Οι σωστές απαντήσεις για τα κενά και την πρόβλεψη μπαίνουν **στο τέλος**, κάτω από `## Απαντήσεις`.
-5. Ανέφερε την κάλυψη από το JaCoCo (`target/site/jacoco/index.html`) και τι σημαντικό μένει ακάλυπτο.
+## Παράδοση
+1. Γράψε πλήρη tests, χωρίς κενά για τον χρήστη.
+2. Τρέξε `mvn -B -ntp test` και εξήγησε σύντομα κάθε αποτυχία.
+3. Ανέφερε την κάλυψη από το JaCoCo (`target/site/jacoco/index.html`) και τι σημαντικό μένει ακάλυπτο.
