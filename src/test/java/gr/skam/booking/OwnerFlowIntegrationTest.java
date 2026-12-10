@@ -12,12 +12,9 @@ import gr.skam.booking.entity.BookingContact;
 import gr.skam.booking.entity.Business;
 import gr.skam.booking.entity.Customer;
 import gr.skam.booking.entity.ServiceOffering;
-import gr.skam.booking.repository.BookingRepository;
-import gr.skam.booking.repository.BusinessRepository;
-import gr.skam.booking.repository.CustomerRepository;
 import gr.skam.booking.repository.OwnerAccountRepository;
-import gr.skam.booking.repository.ServiceOfferingRepository;
-import gr.skam.booking.service.AuthService;
+import gr.skam.booking.service.OwnerAccountService;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -58,26 +55,20 @@ class OwnerFlowIntegrationTest {
     private Clock clock;
 
     private final MockMvcTester mvc;
-    private final AuthService auth;
-    private final BusinessRepository businesses;
-    private final ServiceOfferingRepository offerings;
-    private final CustomerRepository customers;
-    private final BookingRepository bookings;
+    private final OwnerAccountService ownerAccounts;
+    // Test data is written through the shared EntityManager, which joins the test's
+    // transaction exactly like a repository's save() would.
+    private final EntityManager entityManager;
     private final OwnerAccountRepository accounts;
 
     private Booking barberBooking;
     private Booking salonBooking;
 
-    OwnerFlowIntegrationTest(MockMvcTester mvc, AuthService auth,
-            BusinessRepository businesses,
-            ServiceOfferingRepository offerings, CustomerRepository customers,
-            BookingRepository bookings, OwnerAccountRepository accounts) {
+    OwnerFlowIntegrationTest(MockMvcTester mvc, OwnerAccountService ownerAccounts,
+            EntityManager entityManager, OwnerAccountRepository accounts) {
         this.mvc = mvc;
-        this.auth = auth;
-        this.businesses = businesses;
-        this.offerings = offerings;
-        this.customers = customers;
-        this.bookings = bookings;
+        this.ownerAccounts = ownerAccounts;
+        this.entityManager = entityManager;
         this.accounts = accounts;
     }
 
@@ -90,7 +81,7 @@ class OwnerFlowIntegrationTest {
     void saveTwoShops() {
         barberBooking = saveShopWithBooking("barber", "Nikos Barber-Client");
         salonBooking = saveShopWithBooking("salon", "Maria Salon-Client");
-        auth.createOwner("barber", EMAIL, PASSWORD);
+        ownerAccounts.createOwner("barber", EMAIL, PASSWORD);
     }
 
     @Test
@@ -163,7 +154,10 @@ class OwnerFlowIntegrationTest {
         assertThat(otherShop).hasStatus(404);
         assertThat(otherShop.getResponse().getContentAsByteArray())
                 .isEqualTo(missing.getResponse().getContentAsByteArray());
-        assertThat(bookings.findById(salonBooking.getId()).orElseThrow().isActive()).isTrue();
+        assertThat(entityManager.find(Booking.class, salonBooking.getId()))
+                .as("the other shop's booking still exists")
+                .isNotNull()
+                .returns(true, Booking::isActive);
     }
 
     @Test
@@ -181,10 +175,7 @@ class OwnerFlowIntegrationTest {
 
     @Test
     void appointmentThatAlreadyStartedCannotBeCancelled() {
-        ServiceOffering haircut = offerings.findById(barberBooking.getServiceOfferingId())
-                .orElseThrow();
-        Booking started = bookings.save(new Booking(haircut, barberBooking.getCustomer(),
-                LATE_CONTACT, LocalDateTime.of(2026, 3, 2, 10, 0), NOW));
+        Booking started = persistBarberBookingAt(LocalDateTime.of(2026, 3, 2, 10, 0));
 
         MvcTestResult result = cancel(started.getId(), tokenFrom(login(EMAIL, PASSWORD)));
 
@@ -193,11 +184,8 @@ class OwnerFlowIntegrationTest {
 
     @Test
     void appointmentStartingExactlyNowCannotBeCancelled() {
-        ServiceOffering haircut = offerings.findById(barberBooking.getServiceOfferingId())
-                .orElseThrow();
         // NOW is 10:05 in Athens.
-        Booking startingNow = bookings.save(new Booking(haircut, barberBooking.getCustomer(),
-                LATE_CONTACT, LocalDateTime.of(2026, 3, 2, 10, 5), NOW));
+        Booking startingNow = persistBarberBookingAt(LocalDateTime.of(2026, 3, 2, 10, 5));
 
         assertThat(cancel(startingNow.getId(), tokenFrom(login(EMAIL, PASSWORD))))
                 .hasStatus(422);
@@ -205,25 +193,40 @@ class OwnerFlowIntegrationTest {
 
     @Test
     void createOwnerChecksPasswordEmailAndShop() {
-        assertThatThrownBy(() -> auth.createOwner("salon", "a@salon.test", "too short"))
+        String salonEmail = "a@salon.test";
+        assertThatThrownBy(() -> ownerAccounts.createOwner("salon", salonEmail, "too short"))
                 .isInstanceOf(IllegalArgumentException.class);
         // 37 Greek letters are 74 bytes: more than BCrypt can use.
-        assertThatThrownBy(() -> auth.createOwner("salon", "a@salon.test", "β".repeat(37)))
+        String tooLong = "β".repeat(37);
+        assertThatThrownBy(() -> ownerAccounts.createOwner("salon", salonEmail, tooLong))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> auth.createOwner("salon", " Owner@BARBER.test", PASSWORD))
+        String takenEmail = " Owner@BARBER.test";
+        assertThatThrownBy(() -> ownerAccounts.createOwner("salon", takenEmail, PASSWORD))
                 .hasMessage("This email already has an account");
-        assertThatThrownBy(() -> auth.createOwner("no-such-shop", "a@salon.test", PASSWORD))
+        assertThatThrownBy(() -> ownerAccounts.createOwner("no-such-shop", salonEmail, PASSWORD))
                 .hasMessage("Business not found");
     }
 
     private Booking saveShopWithBooking(String slug, String customerName) {
-        Business shop = businesses.save(new Business(slug, slug, "2100000000"));
-        ServiceOffering haircut = offerings.save(new ServiceOffering(shop, "Haircut", 30, 1200L));
+        Business shop = persist(new Business(slug, slug, "2100000000"));
+        ServiceOffering haircut = persist(new ServiceOffering(shop, "Haircut", 30, 1200L));
         String email = slug + "@client.test";
-        Customer customer = customers.save(new Customer(shop, customerName, "6900000000",
-                email));
-        return bookings.save(new Booking(haircut, customer,
+        Customer customer = persist(new Customer(shop, customerName, "6900000000", email));
+        return persist(new Booking(haircut, customer,
                 new BookingContact(customerName, email), NEXT_MONDAY_10, NOW));
+    }
+
+    // A late booking of the barber's customer, for the "too late to cancel" tests.
+    private Booking persistBarberBookingAt(LocalDateTime startsAt) {
+        ServiceOffering haircut = entityManager.find(ServiceOffering.class,
+                barberBooking.getServiceOfferingId());
+        return persist(new Booking(haircut, barberBooking.getCustomer(), LATE_CONTACT,
+                startsAt, NOW));
+    }
+
+    private <T> T persist(T entity) {
+        entityManager.persist(entity);
+        return entity;
     }
 
     private MvcTestResult login(String email, String password) {

@@ -13,7 +13,6 @@ import gr.skam.booking.exception.NotificationFailedException;
  * <p>Implementations run on the scheduler thread, outside any transaction, and must not
  * log or put into exception messages any personal data; the booking id is enough.
  */
-@FunctionalInterface
 public interface NotificationSender {
 
     /**

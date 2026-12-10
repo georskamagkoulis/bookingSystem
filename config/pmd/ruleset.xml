@@ -16,6 +16,12 @@
         <exclude name="UnitTestContainsTooManyAsserts"/>
         <exclude name="UnitTestAssertionsShouldIncludeMessage"/>
         <exclude name="UseVarargs"/>
+        <!-- ImplicitFunctionalInterface asks every one-method interface to be marked either
+             @FunctionalInterface or suppressed. It is meant for lambda-style callbacks, but it
+             also hits service interfaces that just happen to have one method (for example
+             NotificationSender or AuthService). It was pushing us to merge unrelated operations
+             into one interface, or to declare them lambda targets, for no design reason. -->
+        <exclude name="ImplicitFunctionalInterface"/>
     </rule>
 
     <rule ref="category/java/errorprone.xml">
@@ -36,7 +42,6 @@
         <exclude name="TooManyMethods"/>
         <exclude name="DataClass"/>
         <exclude name="LoosePackageCoupling"/>
-        <exclude name="UseUtilityClass"/>
         <exclude name="UseObjectForClearerAPI"/>
         <exclude name="AvoidUncheckedExceptionsInSignatures"/>
     </rule>
@@ -58,7 +63,8 @@
     <rule ref="category/java/security.xml"/>
 
     <!-- Selected code-style rules from the course guide ("avoid unnecessary code", typecasting). -->
-    <rule ref="category/java/codestyle.xml/UnnecessaryLocalBeforeReturn"/>
+    <!-- Successor of the deprecated UnnecessaryLocalBeforeReturn; also covers "throw". -->
+    <rule ref="category/java/codestyle.xml/VariableCanBeInlined"/>
     <rule ref="category/java/codestyle.xml/UnnecessaryImport"/>
     <rule ref="category/java/codestyle.xml/UnnecessaryFullyQualifiedName"/>
     <rule ref="category/java/codestyle.xml/UnnecessaryModifier"/>
