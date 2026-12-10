@@ -69,6 +69,10 @@ public class Booking {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    // Null until the reminder has gone out; the scheduler only picks bookings where it is.
+    @Column(name = "reminder_sent_at")
+    private Instant reminderSentAt;
+
     /** Required by JPA, which instantiates entities through reflection. */
     protected Booking() {
     }
@@ -105,6 +109,31 @@ public class Booking {
     /** Frees the slot. Cancelling an already cancelled booking changes nothing. */
     public void cancel() {
         status = BookingStatus.CANCELLED;
+    }
+
+    /**
+     * Records that the reminder of this booking was sent, so it is never sent again.
+     *
+     * <p>Only the first call counts: a later call keeps the original instant.
+     *
+     * @param sentAt when the reminder was handed to the mail server, from the injected
+     *               clock; must not be {@code null}
+     * @throws NullPointerException if {@code sentAt} is {@code null}
+     */
+    public void markReminderSent(Instant sentAt) {
+        Objects.requireNonNull(sentAt, "sentAt");
+        if (reminderSentAt == null) {
+            reminderSentAt = sentAt;
+        }
+    }
+
+    /**
+     * Returns when the reminder of this booking was sent.
+     *
+     * @return the instant of sending, or empty if no reminder has been sent yet
+     */
+    public Optional<Instant> getReminderSentAt() {
+        return Optional.ofNullable(reminderSentAt);
     }
 
     /**
@@ -169,6 +198,24 @@ public class Booking {
      */
     public String getServiceName() {
         return serviceOffering.getName();
+    }
+
+    /**
+     * Returns the display name of the shop; loads the business if needed.
+     *
+     * @return the business's name
+     */
+    public String getShopName() {
+        return business.getName();
+    }
+
+    /**
+     * Returns the shop's contact phone; loads the business if needed.
+     *
+     * @return the business's phone, which customers call to cancel or change
+     */
+    public String getShopPhone() {
+        return business.getPhone();
     }
 
     /**

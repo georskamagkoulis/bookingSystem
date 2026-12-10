@@ -74,6 +74,31 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             LocalDateTime to);
 
     /**
+     * Lists the bookings, of every business, whose reminder is due.
+     *
+     * <p>A reminder is due for a confirmed booking with a contact email whose reminder
+     * was not sent yet and that starts inside {@code (from, to]}. The window is open at
+     * {@code from}: a booking starting exactly now has started and gets no reminder.
+     * Cancelled bookings never match. The business and offering are loaded in the same
+     * query, because the reminder text needs the shop and service names.
+     *
+     * @param from the current local time of the shop, excluded
+     * @param to the latest start that is already due, included; should be after
+     *           {@code from}
+     * @return the due bookings sorted by start time, then id; empty if there are none
+     */
+    @Query("""
+            select b from Booking b
+            join fetch b.business
+            join fetch b.serviceOffering
+            where b.status = gr.skam.booking.entity.BookingStatus.CONFIRMED
+              and b.startsAt > :from and b.startsAt <= :to
+              and b.reminderSentAt is null
+              and b.contact.email is not null
+            order by b.startsAt, b.id""")
+    List<Booking> findDueForReminder(LocalDateTime from, LocalDateTime to);
+
+    /**
      * Finds one booking of a business.
      *
      * <p>A booking of another business is not found, exactly like a missing id, so an

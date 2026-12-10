@@ -1,0 +1,46 @@
+package gr.skam.booking.service;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import gr.skam.booking.dto.ReminderMessage;
+import gr.skam.booking.repository.BookingRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+class DefaultReminderService implements ReminderService {
+
+    /** How long before the appointment the reminder goes out. */
+    private static final Duration REMINDER_LEAD_TIME = Duration.ofHours(24);
+
+    private final BookingRepository bookings;
+    private final Clock clock;
+
+    DefaultReminderService(BookingRepository bookings, Clock clock) {
+        this.bookings = bookings;
+        this.clock = clock;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ReminderMessage> dueReminders() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        // The records are built while the transaction is open; afterwards nothing lazy
+        // is left to load.
+        return bookings.findDueForReminder(now, now.plus(REMINDER_LEAD_TIME))
+                .stream()
+                .map(ReminderMessage::from)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public void markSent(long bookingId) {
+        // A managed entity: the change is written by dirty checking at commit.
+        bookings.findById(bookingId)
+                .ifPresent(booking -> booking.markReminderSent(clock.instant()));
+    }
+}

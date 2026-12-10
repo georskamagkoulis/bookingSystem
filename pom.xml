@@ -55,6 +55,13 @@
             <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
         </dependency>
 
+        <!-- Reminder emails: JavaMailSender over SMTP (Jakarta Mail). Created by Spring Boot
+             only when SPRING_MAIL_HOST is set; otherwise reminders are only logged. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
