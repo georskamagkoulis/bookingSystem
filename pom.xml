@@ -30,7 +30,7 @@
         <quality.findsecbugs.version>1.14.0</quality.findsecbugs.version>
         <quality.jacoco.version>0.8.16</quality.jacoco.version>
 
-        <!-- Minimum line coverage enforced by `mvn verify` (excludes DTOs, entities, config). -->
+        <!-- Minimum line coverage enforced by `mvn verify` (not counted: main class, DTOs, entities). -->
         <quality.coverage.minimum>0.60</quality.coverage.minimum>
     </properties>
 
@@ -107,10 +107,13 @@
                 </dependencies>
                 <configuration>
                     <configLocation>config/checkstyle/checkstyle.xml</configLocation>
+                    <!-- Lets checkstyle.xml find suppressions.xml next to it. -->
+                    <propertyExpansion>config_loc=${project.basedir}/config/checkstyle</propertyExpansion>
                     <consoleOutput>true</consoleOutput>
                     <failOnViolation>true</failOnViolation>
                     <violationSeverity>warning</violationSeverity>
-                    <includeTestSourceDirectory>false</includeTestSourceDirectory>
+                    <!-- Tests follow the same style rules; suppressions.xml only drops Javadoc. -->
+                    <includeTestSourceDirectory>true</includeTestSourceDirectory>
                 </configuration>
                 <executions>
                     <execution>
@@ -204,7 +207,6 @@
                         <exclude>**/*Application.class</exclude>
                         <exclude>**/dto/**</exclude>
                         <exclude>**/entity/**</exclude>
-                        <exclude>**/config/**</exclude>
                     </excludes>
                 </configuration>
                 <executions>

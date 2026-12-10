@@ -1,9 +1,7 @@
 package gr.skam.booking.repository;
 
-import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 
 import gr.skam.booking.entity.Booking;
@@ -11,7 +9,6 @@ import gr.skam.booking.entity.BookingContact;
 import gr.skam.booking.entity.BookingStatus;
 import gr.skam.booking.entity.Business;
 import gr.skam.booking.entity.Customer;
-import gr.skam.booking.entity.OpeningHours;
 import gr.skam.booking.entity.ServiceOffering;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Persistence tests for the repositories, on an in-memory H2 database.
+ * Persistence tests for the business, offering, customer and booking repositories, on an
+ * in-memory H2 database.
  *
  * <p>{@code @DataJpaTest} starts only JPA beans and wraps each test in a transaction that
  * is rolled back afterwards, so tests do not see each other's rows.
@@ -42,7 +40,6 @@ class RepositoryTest {
     private final ServiceOfferingRepository offerings;
     private final CustomerRepository customers;
     private final BookingRepository bookings;
-    private final OpeningHoursRepository openingHours;
 
     private Business barber;
     private Business salon;
@@ -51,13 +48,12 @@ class RepositoryTest {
 
     RepositoryTest(TestEntityManager em, BusinessRepository businesses,
             ServiceOfferingRepository offerings, CustomerRepository customers,
-            BookingRepository bookings, OpeningHoursRepository openingHours) {
+            BookingRepository bookings) {
         this.em = em;
         this.businesses = businesses;
         this.offerings = offerings;
         this.customers = customers;
         this.bookings = bookings;
-        this.openingHours = openingHours;
     }
 
     @BeforeEach
@@ -175,24 +171,6 @@ class RepositoryTest {
                 .isEmpty();
         assertThat(bookings.findConfirmedOverlapping(barber.getId(),
                 MONDAY_9.minusMinutes(30), MONDAY_9))
-                .isEmpty();
-    }
-
-    @Test
-    void listsOpeningPeriodsOfOneWeekdaySortedByTime() {
-        OpeningHours evening = em.persist(new OpeningHours(barber, DayOfWeek.MONDAY,
-                LocalTime.of(17, 0), LocalTime.of(21, 0)));
-        OpeningHours morning = em.persist(new OpeningHours(barber, DayOfWeek.MONDAY,
-                LocalTime.of(9, 0), LocalTime.of(14, 0)));
-        em.persist(new OpeningHours(barber, DayOfWeek.TUESDAY,
-                LocalTime.of(9, 0), LocalTime.of(14, 0)));
-        em.flush();
-
-        assertThat(openingHours.findByBusinessIdAndDayOfWeekOrderByOpensAt(barber.getId(),
-                DayOfWeek.MONDAY))
-                .containsExactly(morning, evening);
-        assertThat(openingHours.findByBusinessIdAndDayOfWeekOrderByOpensAt(barber.getId(),
-                DayOfWeek.SUNDAY))
                 .isEmpty();
     }
 }

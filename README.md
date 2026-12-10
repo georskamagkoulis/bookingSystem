@@ -189,11 +189,11 @@ mvn -B -ntp verify
 
 | Tool | Checks | Config |
 |---|---|---|
-| Checkstyle | Style, naming, Javadoc | `config/checkstyle/checkstyle.xml` |
+| Checkstyle | Style, naming, Javadoc (main and test code; no Javadoc checks on tests) | `config/checkstyle/checkstyle.xml`, `suppressions.xml` |
 | PMD + CPD | Design (SOLID, Law of Demeter as warning), best practices, duplicated code | `config/pmd/ruleset.xml` |
 | SpotBugs + FindSecBugs | Bugs and security issues in bytecode | `config/spotbugs/exclude.xml` |
 | JUnit 5 | Unit, web-slice and JPA tests | `src/test` |
-| JaCoCo | At least 60% line coverage | `pom.xml` |
+| JaCoCo | At least 60% line coverage (DTOs and entities not counted) | `pom.xml` |
 
 Any violation fails the build. GitHub Actions (`.github/workflows/ci.yml`) runs the same
 command on every push and pull request, together with CodeQL and dependency review.
@@ -229,7 +229,8 @@ src/main/java/gr/skam/booking/
 ├── service/       Business rules, one transaction per public method
 │   ├── CatalogService / DefaultCatalogService
 │   ├── BookingService / DefaultBookingService            Free slots, overlaps, opening hours
-│   ├── AuthService / DefaultAuthService                  Login and owner accounts
+│   ├── AuthService / DefaultAuthService                  Owner login
+│   ├── OwnerAccountService / DefaultOwnerAccountService  Creating owner accounts (operator)
 │   ├── OwnerBookingService / DefaultOwnerBookingService  Owner's view, always per business
 │   ├── ShopLookup             Shared "find the shop or 404"
 │   ├── ReminderService / DefaultReminderService          Due reminders, marking them sent
@@ -277,10 +278,10 @@ Owner request, `GET /api/owner/bookings?date=...` with `Authorization: Bearer <t
 ```
 src/test/java/gr/skam/booking/
 ├── entity/       OwnerAccountTest: token revocation rules
-├── repository/   RepositoryTest: queries against H2
+├── repository/   RepositoryTest, OpeningHoursRepositoryTest: queries against H2
 ├── service/      Booking and reminder rules against H2 with a fixed clock; email text and
 │                 sender choice with a mocked mail sender (no SMTP)
-├── config/       Startup checks of CORS, JWT and scheduling settings; WebSecurityTestConfig
+├── config/       Startup checks of CORS, JWT, scheduling and clock settings; WebSecurityTestConfig
 ├── controller/   Web layer with mocked services: JSON, statuses, CORS, every token check
 └── OwnerFlowIntegrationTest   The whole app: login, owner endpoints, shop isolation
 ```

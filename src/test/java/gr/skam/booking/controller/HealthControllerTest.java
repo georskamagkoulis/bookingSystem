@@ -43,7 +43,7 @@ class HealthControllerTest {
                 .isEqualTo("UP");
         assertThat(result).bodyJson()
                 .extractingPath("$.checkedAt")
-                .isEqualTo(FIXED_NOW.toString()); 
+                .isEqualTo(FIXED_NOW.toString());
     }
 
 }

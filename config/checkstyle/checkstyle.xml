@@ -16,6 +16,13 @@
     <!-- Allows @SuppressWarnings("checkstyle:RuleName") for justified exceptions. -->
     <module name="SuppressWarningsFilter"/>
 
+    <!-- Path-scoped exceptions, e.g. no Javadoc checks on tests. config_loc is the folder of
+         this file: Maven sets it in pom.xml, and the CheckStyle-IDEA plugin sets it itself. -->
+    <module name="SuppressionFilter">
+        <property name="file" value="${config_loc}/suppressions.xml"/>
+        <property name="optional" value="false"/>
+    </module>
+
     <!-- Formatting: no tabs, no trailing whitespace, column limit. -->
     <module name="FileTabCharacter">
         <property name="eachLine" value="true"/>
