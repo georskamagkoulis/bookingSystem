@@ -20,6 +20,10 @@ import jakarta.persistence.UniqueConstraint;
  * booking at two shops is two rows. Each shop only ever sees its own customers, which
  * keeps personal data separated (GDPR). Within one business the phone number is unique,
  * so a returning customer is recognised by phone.
+ *
+ * <p>The name and email stored here are the ones given at the customer's first booking.
+ * They are never shown or used for contact: anyone can type any phone number, so each
+ * {@link Booking} keeps its own {@link BookingContact} instead.
  */
 @Entity
 @Table(name = "customer",
@@ -51,10 +55,10 @@ public class Customer {
      * Creates a customer of a business that is not yet saved.
      *
      * @param business the business the customer books at; must not be {@code null}
-     * @param fullName the customer's name as shown to the shop; must not be {@code null}
+     * @param fullName the name given at the first booking; must not be {@code null}
      * @param phone the customer's phone, unique within the business; must not be
      *              {@code null}
-     * @param email the address reminders are sent to; must not be {@code null}
+     * @param email the email given at the first booking; must not be {@code null}
      * @throws NullPointerException if any argument is {@code null}
      */
     public Customer(Business business, String fullName, String phone, String email) {

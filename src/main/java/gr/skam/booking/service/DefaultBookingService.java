@@ -12,6 +12,7 @@ import gr.skam.booking.dto.AvailableSlotsResponse;
 import gr.skam.booking.dto.BookingRequest;
 import gr.skam.booking.dto.BookingResponse;
 import gr.skam.booking.entity.Booking;
+import gr.skam.booking.entity.BookingContact;
 import gr.skam.booking.entity.Business;
 import gr.skam.booking.entity.Customer;
 import gr.skam.booking.entity.OpeningHours;
@@ -28,6 +29,12 @@ class DefaultBookingService implements BookingService {
 
     /** Distance between two candidate start times shown to customers. */
     private static final Duration SLOT_STEP = Duration.ofMinutes(15);
+
+    /**
+     * How many days after today the last bookable day is. Also keeps absurd dates (year
+     * 9999, {@code LocalDate.MAX}) away from the date arithmetic and the database.
+     */
+    private static final int BOOKING_HORIZON_DAYS = 90;
 
     private final ShopLookup shop;
     private final BookingRepository bookings;
@@ -48,6 +55,8 @@ class DefaultBookingService implements BookingService {
             LocalDate date) {
         Business business = shop.business(slug);
         ServiceOffering offering = shop.activeOffering(business, offeringId);
+        // Before any date arithmetic: plusDays(1) on LocalDate.MAX would throw (500).
+        requireBookableDay(date);
         // One query for the whole day; each candidate is then checked in memory.
         List<Booking> dayBookings = bookings.findConfirmedOverlapping(business.getId(),
                 date.atStartOfDay(), date.plusDays(1).atStartOfDay());
@@ -77,14 +86,18 @@ class DefaultBookingService implements BookingService {
         Business business = shop.lockedBusiness(slug);
         ServiceOffering offering = shop.activeOffering(business, request.serviceOfferingId());
         LocalDateTime start = request.startsAt();
+        // Both checks run before any date arithmetic, so a start near LocalDateTime.MAX
+        // or MIN is rejected with 422 instead of overflowing into a 500.
+        requireFuture(start);
+        requireWithinHorizon(start.toLocalDate());
         LocalDateTime end = start.plusMinutes(offering.getDurationMinutes());
 
-        requireFuture(start);
         requireOpen(business, start, end);
         requireFree(business, start, end);
 
         Customer customer = findOrCreateCustomer(business, request);
-        Booking booking = bookings.save(new Booking(offering, customer, start,
+        BookingContact contact = new BookingContact(request.fullName(), request.email());
+        Booking booking = bookings.save(new Booking(offering, customer, contact, start,
                 clock.instant()));
         return BookingResponse.from(booking);
     }
@@ -97,6 +110,27 @@ class DefaultBookingService implements BookingService {
     private void requireFuture(LocalDateTime start) {
         if (!start.isAfter(LocalDateTime.now(clock))) {
             throw new InvalidBookingException("The start time must be in the future");
+        }
+    }
+
+    private void requireBookableDay(LocalDate date) {
+        // One reading of "today" for both bounds, so they cannot straddle midnight.
+        LocalDate today = LocalDate.now(clock);
+        if (date.isBefore(today)) {
+            throw new InvalidBookingException("The date must not be in the past");
+        }
+        requireWithinHorizon(date, today);
+    }
+
+    private void requireWithinHorizon(LocalDate date) {
+        requireWithinHorizon(date, LocalDate.now(clock));
+    }
+
+    private static void requireWithinHorizon(LocalDate date, LocalDate today) {
+        LocalDate lastBookableDay = today.plusDays(BOOKING_HORIZON_DAYS);
+        if (date.isAfter(lastBookableDay)) {
+            throw new InvalidBookingException("Bookings open at most " + BOOKING_HORIZON_DAYS
+                    + " days ahead");
         }
     }
 
@@ -115,6 +149,8 @@ class DefaultBookingService implements BookingService {
         }
     }
 
+    // A known phone only identifies the customer. Its stored name and email are neither
+    // used nor overwritten: the request is anonymous, so they stay on the booking.
     private Customer findOrCreateCustomer(Business business, BookingRequest request) {
         return customers.findByBusinessIdAndPhone(business.getId(), request.phone())
                 .orElseGet(() -> customers.save(new Customer(business, request.fullName(),

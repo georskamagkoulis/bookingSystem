@@ -6,7 +6,9 @@ import java.util.List;
 
 import gr.skam.booking.dto.ServiceOfferingResponse;
 import gr.skam.booking.entity.Booking;
+import gr.skam.booking.entity.BookingContact;
 import gr.skam.booking.entity.Customer;
+import gr.skam.booking.exception.InvalidBookingException;
 import gr.skam.booking.exception.ResourceNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -63,7 +65,9 @@ class AvailabilityAndCatalogServiceTest {
     void hidesStartsThatWouldOverlapABooking() {
         Customer nikos = em.persist(new Customer(shop.barber(), "Nikos P", "6912345678",
                 "nikos@example.com"));
-        em.persist(new Booking(shop.haircut(), nikos, NEXT_MONDAY.atTime(10, 0), NOW));
+        em.persist(new Booking(shop.haircut(), nikos,
+                new BookingContact("Nikos P", "nikos@example.com"), NEXT_MONDAY.atTime(10, 0),
+                NOW));
         em.flush();
 
         List<LocalTime> times = slotsOn(NEXT_MONDAY);
@@ -77,6 +81,34 @@ class AvailabilityAndCatalogServiceTest {
     void hidesStartsThatAreAlreadyInThePast() {
         // "Now" is 10:05 today.
         assertThat(slotsOn(TODAY)).first().isEqualTo(LocalTime.of(10, 15));
+    }
+
+    @Test
+    void answersTheLastDayOfTheHorizonAndRejectsTheDayAfter() {
+        LocalDate lastDay = TODAY.plusDays(90);
+        long haircut = shop.haircut().getId();
+
+        // The last day is a Sunday, when the shop is closed: an empty answer, no error.
+        assertThat(slotsOn(lastDay)).isEmpty();
+        assertThat(slotsOn(lastDay.minusDays(6))).isNotEmpty();
+        assertThatThrownBy(() -> availability.availableSlots(SLUG, haircut, lastDay.plusDays(1)))
+                .isInstanceOf(InvalidBookingException.class)
+                .hasMessageContaining("90 days");
+    }
+
+    @Test
+    void rejectsPastAndExtremeDatesWithoutDateArithmeticErrors() {
+        long haircut = shop.haircut().getId();
+
+        assertThatThrownBy(() -> availability.availableSlots(SLUG, haircut, TODAY.minusDays(1)))
+                .isInstanceOf(InvalidBookingException.class);
+        assertThatThrownBy(() -> availability.availableSlots(SLUG, haircut, LocalDate.MAX))
+                .isInstanceOf(InvalidBookingException.class);
+        assertThatThrownBy(() -> availability.availableSlots(SLUG, haircut, LocalDate.MIN))
+                .isInstanceOf(InvalidBookingException.class);
+        assertThatThrownBy(() -> availability.availableSlots(SLUG, haircut,
+                LocalDate.of(9999, 12, 31)))
+                .isInstanceOf(InvalidBookingException.class);
     }
 
     @Test

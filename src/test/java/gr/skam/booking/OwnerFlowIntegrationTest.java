@@ -8,6 +8,7 @@ import java.time.ZoneId;
 import java.util.Base64;
 
 import gr.skam.booking.entity.Booking;
+import gr.skam.booking.entity.BookingContact;
 import gr.skam.booking.entity.Business;
 import gr.skam.booking.entity.Customer;
 import gr.skam.booking.entity.ServiceOffering;
@@ -50,6 +51,8 @@ class OwnerFlowIntegrationTest {
     private static final String DAY_URL = "/api/owner/bookings?date=2026-03-09";
     private static final String EMAIL = "owner@barber.test";
     private static final String PASSWORD = "correct horse battery";
+    private static final BookingContact LATE_CONTACT =
+            new BookingContact("Nikos Barber-Client", "barber@client.test");
 
     @TestBean(name = "clock", methodName = "fixedClock")
     private Clock clock;
@@ -180,8 +183,8 @@ class OwnerFlowIntegrationTest {
     void appointmentThatAlreadyStartedCannotBeCancelled() {
         ServiceOffering haircut = offerings.findById(barberBooking.getServiceOfferingId())
                 .orElseThrow();
-        Booking started = bookings.save(new Booking(haircut,
-                barberBooking.getCustomer(), LocalDateTime.of(2026, 3, 2, 10, 0), NOW));
+        Booking started = bookings.save(new Booking(haircut, barberBooking.getCustomer(),
+                LATE_CONTACT, LocalDateTime.of(2026, 3, 2, 10, 0), NOW));
 
         MvcTestResult result = cancel(started.getId(), tokenFrom(login(EMAIL, PASSWORD)));
 
@@ -194,7 +197,7 @@ class OwnerFlowIntegrationTest {
                 .orElseThrow();
         // NOW is 10:05 in Athens.
         Booking startingNow = bookings.save(new Booking(haircut, barberBooking.getCustomer(),
-                LocalDateTime.of(2026, 3, 2, 10, 5), NOW));
+                LATE_CONTACT, LocalDateTime.of(2026, 3, 2, 10, 5), NOW));
 
         assertThat(cancel(startingNow.getId(), tokenFrom(login(EMAIL, PASSWORD))))
                 .hasStatus(422);
@@ -216,9 +219,11 @@ class OwnerFlowIntegrationTest {
     private Booking saveShopWithBooking(String slug, String customerName) {
         Business shop = businesses.save(new Business(slug, slug, "2100000000"));
         ServiceOffering haircut = offerings.save(new ServiceOffering(shop, "Haircut", 30, 1200L));
+        String email = slug + "@client.test";
         Customer customer = customers.save(new Customer(shop, customerName, "6900000000",
-                slug + "@client.test"));
-        return bookings.save(new Booking(haircut, customer, NEXT_MONDAY_10, NOW));
+                email));
+        return bookings.save(new Booking(haircut, customer,
+                new BookingContact(customerName, email), NEXT_MONDAY_10, NOW));
     }
 
     private MvcTestResult login(String email, String password) {

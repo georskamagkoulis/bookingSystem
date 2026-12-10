@@ -16,9 +16,9 @@ import gr.skam.booking.entity.BookingStatus;
  * @param endsAt the end in the shop's local time, exclusive
  * @param status whether the booking holds its slot
  * @param serviceName the name of the booked offering
- * @param customerName the customer's full name
+ * @param customerName the name submitted with this booking
  * @param customerPhone the customer's phone
- * @param customerEmail the customer's email
+ * @param customerEmail the email submitted with this booking, or {@code null} if none
  */
 public record OwnerBookingResponse(long id, LocalDateTime startsAt, LocalDateTime endsAt,
         BookingStatus status, String serviceName, String customerName, String customerPhone,
@@ -28,13 +28,16 @@ public record OwnerBookingResponse(long id, LocalDateTime startsAt, LocalDateTim
      * Copies a saved booking; must run inside a transaction, because it reads the lazy
      * customer and offering.
      *
+     * <p>Name and email come from the booking's own contact snapshot, so a later booking
+     * with the same phone cannot change what the owner sees here.
+     *
      * @param booking the booking to describe; must be saved
      * @return the response body for that booking
      */
     public static OwnerBookingResponse from(Booking booking) {
         return new OwnerBookingResponse(booking.getId(), booking.getStartsAt(),
                 booking.getEndsAt(), booking.getStatus(), booking.getServiceName(),
-                booking.getCustomerName(), booking.getCustomerPhone(),
-                booking.getCustomerEmail());
+                booking.getContactName(), booking.getCustomerPhone(),
+                booking.getContactEmail().orElse(null));
     }
 }

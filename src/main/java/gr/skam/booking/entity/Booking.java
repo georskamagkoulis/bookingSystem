@@ -3,8 +3,10 @@ package gr.skam.booking.entity;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Objects;
+import java.util.Optional;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -23,6 +25,10 @@ import jakarta.persistence.Table;
  * <p>The slot is the half-open interval {@code [startsAt, endsAt)} in the shop's local
  * time (Europe/Athens). The end time is copied from the offering's duration when the
  * booking is made, so later changes to the duration do not move existing appointments.
+ *
+ * <p>The name and email submitted with the booking are copied into it as well
+ * ({@link BookingContact}): the owner's view and the reminders always use the details
+ * of this booking, never the shared {@link Customer} row.
  */
 @Entity
 @Table(name = "booking",
@@ -46,6 +52,9 @@ public class Booking {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "customer_id", nullable = false)
     private Customer customer;
+
+    @Embedded
+    private BookingContact contact;
 
     @Column(name = "starts_at", nullable = false)
     private LocalDateTime startsAt;
@@ -72,15 +81,17 @@ public class Booking {
      *
      * @param serviceOffering what is booked; its business becomes the booking's business
      * @param customer who booked; must belong to the same business as the offering
+     * @param contact the name and email submitted with this booking
      * @param startsAt the start of the appointment in the shop's local time
      * @param createdAt the instant the booking was made, taken from the injected clock
      * @throws NullPointerException if any argument is {@code null}
      * @throws IllegalArgumentException if the customer belongs to another business
      */
-    public Booking(ServiceOffering serviceOffering, Customer customer, LocalDateTime startsAt,
-            Instant createdAt) {
+    public Booking(ServiceOffering serviceOffering, Customer customer, BookingContact contact,
+            LocalDateTime startsAt, Instant createdAt) {
         this.serviceOffering = Objects.requireNonNull(serviceOffering, "serviceOffering");
         this.customer = Objects.requireNonNull(customer, "customer");
+        this.contact = Objects.requireNonNull(contact, "contact");
         this.startsAt = Objects.requireNonNull(startsAt, "startsAt");
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
         this.business = serviceOffering.getBusiness();
@@ -161,16 +172,19 @@ public class Booking {
     }
 
     /**
-     * Returns the customer's name; loads the customer if needed.
+     * Returns the name submitted with this booking.
      *
-     * @return the customer's full name
+     * @return this booking's contact name, not the one stored on the shared customer row
      */
-    public String getCustomerName() {
-        return customer.getFullName();
+    public String getContactName() {
+        return contact.getFullName();
     }
 
     /**
      * Returns the customer's phone; loads the customer if needed.
+     *
+     * <p>The phone is the key that identifies the customer, so it is the same for every
+     * booking of that customer and needs no copy per booking.
      *
      * @return the customer's phone
      */
@@ -179,12 +193,12 @@ public class Booking {
     }
 
     /**
-     * Returns the customer's email; loads the customer if needed.
+     * Returns the email submitted with this booking, where its reminder is sent.
      *
-     * @return the customer's email
+     * @return this booking's contact email, or empty if none was given
      */
-    public String getCustomerEmail() {
-        return customer.getEmail();
+    public Optional<String> getContactEmail() {
+        return contact.getEmail();
     }
 
     public Long getId() {

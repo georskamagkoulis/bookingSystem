@@ -7,6 +7,7 @@ import java.time.LocalTime;
 import java.util.List;
 
 import gr.skam.booking.entity.Booking;
+import gr.skam.booking.entity.BookingContact;
 import gr.skam.booking.entity.BookingStatus;
 import gr.skam.booking.entity.Business;
 import gr.skam.booking.entity.Customer;
@@ -33,6 +34,8 @@ class RepositoryTest {
     private static final Instant CREATED_AT = Instant.parse("2026-03-01T08:00:00Z");
     private static final LocalDateTime MONDAY_9 = LocalDateTime.parse("2026-03-02T09:00:00");
     private static final LocalDateTime TUESDAY_0 = LocalDateTime.parse("2026-03-03T00:00:00");
+    private static final BookingContact CONTACT =
+            new BookingContact("Nikos P", "nikos@example.com");
 
     private final TestEntityManager em;
     private final BusinessRepository businesses;
@@ -119,7 +122,7 @@ class RepositoryTest {
 
     @Test
     void bookingEndIsStartPlusOfferingDuration() {
-        Booking booking = new Booking(haircut, nikos, MONDAY_9, CREATED_AT);
+        Booking booking = new Booking(haircut, nikos, CONTACT, MONDAY_9, CREATED_AT);
 
         assertThat(booking.getEndsAt()).isEqualTo(MONDAY_9.plusMinutes(30));
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
@@ -132,17 +135,18 @@ class RepositoryTest {
         Customer salonCustomer = em.persist(
                 new Customer(salon, "Eleni K", "6998765432", "eleni@example.com"));
 
-        assertThatThrownBy(() -> new Booking(haircut, salonCustomer, MONDAY_9, CREATED_AT))
+        assertThatThrownBy(() -> new Booking(haircut, salonCustomer, CONTACT, MONDAY_9,
+                CREATED_AT))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void findsConfirmedBookingsInHalfOpenWindow() {
-        Booking first = em.persist(new Booking(haircut, nikos, MONDAY_9, CREATED_AT));
+        Booking first = em.persist(new Booking(haircut, nikos, CONTACT, MONDAY_9, CREATED_AT));
         Booking cancelled = em.persist(
-                new Booking(haircut, nikos, MONDAY_9.plusHours(1), CREATED_AT));
+                new Booking(haircut, nikos, CONTACT, MONDAY_9.plusHours(1), CREATED_AT));
         cancelled.cancel();
-        em.persist(new Booking(haircut, nikos, TUESDAY_0, CREATED_AT));
+        em.persist(new Booking(haircut, nikos, CONTACT, TUESDAY_0, CREATED_AT));
         em.flush();
 
         List<Booking> result = bookings.findConfirmedStartingBetween(barber.getId(),
@@ -159,7 +163,8 @@ class RepositoryTest {
 
     @Test
     void findsBookingsThatOverlapASlot() {
-        Booking nineToHalfPast = em.persist(new Booking(haircut, nikos, MONDAY_9, CREATED_AT));
+        Booking nineToHalfPast = em.persist(
+                new Booking(haircut, nikos, CONTACT, MONDAY_9, CREATED_AT));
         em.flush();
 
         assertThat(bookings.findConfirmedOverlapping(barber.getId(),

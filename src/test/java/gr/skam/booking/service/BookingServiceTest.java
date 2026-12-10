@@ -1,11 +1,14 @@
 package gr.skam.booking.service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 import gr.skam.booking.dto.BookingRequest;
 import gr.skam.booking.dto.BookingResponse;
+import gr.skam.booking.dto.OwnerBookingResponse;
 import gr.skam.booking.entity.BookingStatus;
+import gr.skam.booking.entity.OpeningHours;
 import gr.skam.booking.exception.BookingConflictException;
 import gr.skam.booking.exception.InvalidBookingException;
 import gr.skam.booking.exception.ResourceNotFoundException;
@@ -75,6 +78,24 @@ class BookingServiceTest {
     }
 
     @Test
+    void samePhoneWithOtherDetailsKeepsEachBookingsOwnContact() {
+        BookingResponse first = service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(10, 0)));
+        BookingResponse second = service.book(SLUG, new BookingRequest(shop.haircut().getId(),
+                NEXT_MONDAY.atTime(11, 0), "Someone Else", PHONE, "attacker@example.com"));
+
+        OwnerBookingResponse firstView = ownerView(first.id());
+        OwnerBookingResponse secondView = ownerView(second.id());
+
+        assertThat(customers.count()).isEqualTo(1);
+        assertThat(firstView.customerName()).isEqualTo("Nikos P");
+        assertThat(firstView.customerEmail()).isEqualTo("nikos@example.com");
+        assertThat(secondView.customerName()).isEqualTo("Someone Else");
+        assertThat(secondView.customerEmail()).isEqualTo("attacker@example.com");
+        assertThat(bookings.findById(first.id()).orElseThrow().getContactEmail())
+                .contains("nikos@example.com");
+    }
+
+    @Test
     void allowsBookingThatStartsWhenThePreviousEnds() {
         service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(10, 0)));
 
@@ -112,6 +133,32 @@ class BookingServiceTest {
     @Test
     void rejectsStartInThePast() {
         assertThatThrownBy(() -> service.book(SLUG, haircutAt(TODAY.atTime(9, 30))))
+                .isInstanceOf(InvalidBookingException.class);
+    }
+
+    @Test
+    void acceptsTheLastDayOfTheHorizonAndRejectsTheDayAfter() {
+        // Day 90 is a Sunday; open the shop that day so only the horizon can reject.
+        LocalDate lastDay = TODAY.plusDays(90);
+        em.persist(new OpeningHours(shop.barber(), lastDay.getDayOfWeek(), LocalTime.of(9, 0),
+                LocalTime.of(14, 0)));
+
+        BookingResponse onLastDay = service.book(SLUG, haircutAt(lastDay.atTime(13, 30)));
+
+        assertThat(onLastDay.status()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThatThrownBy(() -> service.book(SLUG, haircutAt(lastDay.plusDays(1).atTime(10, 0))))
+                .isInstanceOf(InvalidBookingException.class)
+                .hasMessageContaining("90 days");
+    }
+
+    @Test
+    void rejectsExtremeStartsWithoutDateArithmeticErrors() {
+        assertThatThrownBy(() -> service.book(SLUG, haircutAt(LocalDateTime.MAX)))
+                .isInstanceOf(InvalidBookingException.class);
+        assertThatThrownBy(() -> service.book(SLUG, haircutAt(LocalDateTime.MIN)))
+                .isInstanceOf(InvalidBookingException.class);
+        assertThatThrownBy(() -> service.book(SLUG,
+                haircutAt(LocalDateTime.of(9999, 12, 31, 23, 50))))
                 .isInstanceOf(InvalidBookingException.class);
     }
 
@@ -161,6 +208,13 @@ class BookingServiceTest {
 
         assertThatThrownBy(() -> service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(10, 0))))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    // Reloads from the database, so the test does not just read back the objects it made.
+    private OwnerBookingResponse ownerView(long bookingId) {
+        em.flush();
+        em.clear();
+        return OwnerBookingResponse.from(bookings.findById(bookingId).orElseThrow());
     }
 
     private BookingRequest haircutAt(LocalDateTime start) {
