@@ -115,7 +115,11 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details:
 | `400` | Malformed JSON or invalid fields; `errors` holds one message per field |
 | `404` | Unknown shop, or a service that is inactive or belongs to another shop |
 | `409` | The slot overlaps an existing booking |
-| `422` | The start is in the past, or the appointment does not fit in the opening hours |
+| `422` | The start (or the `slots` date) is in the past or more than 90 days ahead, or the appointment does not fit in the opening hours |
+
+Bookings open 90 days ahead: the last bookable day is today plus 90 days. Every booking
+keeps the name and email submitted with it; a later booking with the same phone cannot
+change them, so the owner's list and the reminder always use the booking's own details.
 
 ### Owner endpoints
 
@@ -149,6 +153,32 @@ stops working and owners log in again.
 Login has no rate limiting yet, and every attempt costs a BCrypt check. Limits per IP
 and per email are required before the API goes online (stage 7).
 
+### Email reminders
+
+Every 5 minutes (`booking.reminders.interval`) a scheduler looks for confirmed bookings
+that start within the next 24 hours, have an email and have no reminder yet, and sends
+each one a short plain-text email in Greek: shop, service, date and time (Greek time),
+and the shop's phone for cancelling. A booking is marked as reminded only after the mail
+server accepted the email; a failure is logged with the booking id only and retried at
+the next run, until the appointment starts. Cancelled and started bookings never get one.
+A booking made less than 24 hours ahead gets its reminder at the next run.
+
+The mail server comes only from environment variables:
+
+| Variable | Example |
+|---|---|
+| `SPRING_MAIL_HOST` | `smtp.example.com` |
+| `SPRING_MAIL_PORT` | `587` (STARTTLS is required) |
+| `SPRING_MAIL_USERNAME` | the SMTP login |
+| `SPRING_MAIL_PASSWORD` | the SMTP password or API key |
+| `BOOKING_MAIL_FROM` | `Demo Barber <no-reply@example.com>`; required when the host is set |
+| `BOOKING_REMINDERS_ENABLED` | `false` turns the scheduler off (default `true`) |
+
+Without `SPRING_MAIL_HOST` (development, tests) no email is sent: each due reminder is
+only logged, by booking id, never with names or addresses. With the host set but no
+`BOOKING_MAIL_FROM`, the application refuses to start. Run the scheduler on one
+instance only; two instances would both send the same reminders.
+
 ## Quality checks
 
 One command runs every check, locally and in CI:
@@ -179,6 +209,7 @@ src/main/java/gr/skam/booking/
 ├── BookingSystemApplication.java   Entry point
 ├── config/        Spring setup
 │   ├── TimeConfig            The one Clock every time calculation uses (Europe/Athens)
+│   ├── SchedulingConfig      Turns @Scheduled on unless booking.reminders.enabled=false
 │   ├── CorsProperties        Which web pages may call the public API from a browser
 │   ├── SecurityConfig        Who may call which endpoint; CORS rules; password hashing
 │   ├── JwtProperties         Token key and lifetime, checked at startup
@@ -200,13 +231,17 @@ src/main/java/gr/skam/booking/
 │   ├── BookingService / DefaultBookingService            Free slots, overlaps, opening hours
 │   ├── AuthService / DefaultAuthService                  Login and owner accounts
 │   ├── OwnerBookingService / DefaultOwnerBookingService  Owner's view, always per business
-│   └── ShopLookup             Shared "find the shop or 404"
-├── repository/    Spring Data JPA queries, always scoped to one business
+│   ├── ShopLookup             Shared "find the shop or 404"
+│   ├── ReminderService / DefaultReminderService          Due reminders, marking them sent
+│   ├── ReminderScheduler      Every 5 minutes: sends due reminders, one at a time
+│   └── NotificationSender     Delivers a reminder; email, or log only without SMTP
+├── repository/    Spring Data JPA queries, scoped to one business (except the reminder
+│                  query, which the scheduler runs for all shops)
 ├── entity/        Business, ServiceOffering, OpeningHours, Customer, Booking,
-│                  BookingStatus, OwnerAccount
-├── dto/           Request and response records (no entity ever leaves the API)
+│                  BookingContact, BookingStatus, OwnerAccount
+├── dto/           Request, response and reminder records (no entity leaves the service layer)
 └── exception/     ResourceNotFound (404), BookingConflict (409), InvalidBooking (422),
-                   InvalidCredentials (401)
+                   InvalidCredentials (401), NotificationFailed (reminder not sent)
 
 src/main/resources/
 ├── application.properties       Settings; secrets only from environment variables
@@ -222,7 +257,8 @@ Public booking, `POST /api/businesses/demo-barber/bookings`:
 2. `BookingController` turns the JSON into a `BookingRequest`; Bean Validation checks it
    (400 if a field is wrong).
 3. `DefaultBookingService.book` locks the shop's row, checks the start is in the future,
-   inside opening hours and free, then saves the `Customer` and `Booking`.
+   at most 90 days ahead, inside opening hours and free, then saves the `Customer` (found
+   by phone) and the `Booking` with its own copy of the name and email.
 4. A rule that fails throws a custom exception; `ApiExceptionHandler` turns it into a
    problem detail (404, 409 or 422). Success returns 201 with a `BookingResponse`.
 
@@ -242,8 +278,9 @@ Owner request, `GET /api/owner/bookings?date=...` with `Authorization: Bearer <t
 src/test/java/gr/skam/booking/
 ├── entity/       OwnerAccountTest: token revocation rules
 ├── repository/   RepositoryTest: queries against H2
-├── service/      Booking rules against H2 with a fixed clock
-├── config/       Startup checks of CORS and JWT settings; WebSecurityTestConfig for web tests
+├── service/      Booking and reminder rules against H2 with a fixed clock; email text and
+│                 sender choice with a mocked mail sender (no SMTP)
+├── config/       Startup checks of CORS, JWT and scheduling settings; WebSecurityTestConfig
 ├── controller/   Web layer with mocked services: JSON, statuses, CORS, every token check
 └── OwnerFlowIntegrationTest   The whole app: login, owner endpoints, shop isolation
 ```
@@ -255,5 +292,5 @@ src/test/java/gr/skam/booking/
 - [x] 3. Booking logic: available slots, no overlaps, validation, error handling
 - [x] 4. Booking page: the `barbershop-template` form calls the API (CORS)
 - [x] 5. Owner login: Spring Security with JWT, booking management
-- [ ] 6. Reminders: email 24 hours before, with `@Scheduled`
+- [x] 6. Reminders: email 24 hours before, with `@Scheduled`
 - [ ] 7. Deploy: PostgreSQL, hosting, first real shop
