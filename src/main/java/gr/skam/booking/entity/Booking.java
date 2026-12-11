@@ -36,6 +36,12 @@ import jakarta.persistence.Table;
                 columnList = "business_id, starts_at"))
 public class Booking {
 
+    /**
+     * How many attempts a reminder gets when every one fails for a temporary reason; the
+     * last failed one gives the reminder up.
+     */
+    public static final int MAX_REMINDER_ATTEMPTS = 3;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -69,9 +75,18 @@ public class Booking {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    // Null until the reminder has gone out; the scheduler only picks bookings where it is.
+    // Null until the reminder has gone out.
     @Column(name = "reminder_sent_at")
     private Instant reminderSentAt;
+
+    // The scheduler only picks PENDING bookings. Stored by name, like the booking status.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reminder_status", nullable = false, length = 20)
+    private ReminderStatus reminderStatus;
+
+    // Failed attempts so far; only temporary failures count, a permanent one ends at once.
+    @Column(name = "reminder_attempts", nullable = false)
+    private int reminderAttempts;
 
     // SHA-256 (hex) of the customer's cancel token, never the token itself. Unique, so the
     // lookup by hash uses an index and can match at most one booking. Null until the
@@ -110,6 +125,7 @@ public class Booking {
         }
         this.endsAt = startsAt.plusMinutes(serviceOffering.getDurationMinutes());
         this.status = BookingStatus.CONFIRMED;
+        this.reminderStatus = ReminderStatus.PENDING;
     }
 
     /** Frees the slot. Cancelling an already cancelled booking changes nothing. */
@@ -163,6 +179,38 @@ public class Booking {
         if (reminderSentAt == null) {
             reminderSentAt = sentAt;
         }
+        reminderStatus = ReminderStatus.SENT;
+    }
+
+    /**
+     * Records a reminder attempt that failed for a reason that may go away, such as a mail
+     * server that did not answer.
+     *
+     * <p>The reminder stays {@link ReminderStatus#PENDING}, so it is tried again, until the
+     * failed attempt number {@value #MAX_REMINDER_ATTEMPTS} makes it
+     * {@link ReminderStatus#UNDELIVERABLE}. Does nothing once the reminder is no longer
+     * pending.
+     */
+    public void recordFailedReminderAttempt() {
+        if (reminderStatus != ReminderStatus.PENDING) {
+            return;
+        }
+        reminderAttempts++;
+        if (reminderAttempts >= MAX_REMINDER_ATTEMPTS) {
+            reminderStatus = ReminderStatus.UNDELIVERABLE;
+        }
+    }
+
+    /**
+     * Gives up the reminder at once, because no attempt can ever succeed, for example
+     * because the mail server rejected the address.
+     *
+     * <p>Does nothing if the reminder was already sent.
+     */
+    public void markReminderUndeliverable() {
+        if (reminderStatus == ReminderStatus.PENDING) {
+            reminderStatus = ReminderStatus.UNDELIVERABLE;
+        }
     }
 
     /**
@@ -172,6 +220,15 @@ public class Booking {
      */
     public Optional<Instant> getReminderSentAt() {
         return Optional.ofNullable(reminderSentAt);
+    }
+
+    /**
+     * Returns where the reminder of this booking stands.
+     *
+     * @return {@code PENDING} until it is sent or given up
+     */
+    public ReminderStatus getReminderStatus() {
+        return reminderStatus;
     }
 
     /**

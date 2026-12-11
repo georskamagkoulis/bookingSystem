@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 
 import gr.skam.booking.entity.Booking;
 import gr.skam.booking.entity.BookingStatus;
+import gr.skam.booking.entity.ReminderStatus;
 
 /**
  * A booking as the shop's owner sees it, with the customer's contact details.
@@ -19,10 +20,13 @@ import gr.skam.booking.entity.BookingStatus;
  * @param customerName the name submitted with this booking
  * @param customerPhone the customer's phone
  * @param customerEmail the email submitted with this booking, or {@code null} if none
+ * @param reminderStatus whether the reminder was sent; {@code UNDELIVERABLE} tells the owner
+ *                       to call the customer instead. A booking without an email stays
+ *                       {@code PENDING}, because it never gets an email reminder.
  */
 public record OwnerBookingResponse(long id, LocalDateTime startsAt, LocalDateTime endsAt,
         BookingStatus status, String serviceName, String customerName, String customerPhone,
-        String customerEmail) {
+        String customerEmail, ReminderStatus reminderStatus) {
 
     /**
      * Copies a saved booking; must run inside a transaction, because it reads the lazy
@@ -38,6 +42,6 @@ public record OwnerBookingResponse(long id, LocalDateTime startsAt, LocalDateTim
         return new OwnerBookingResponse(booking.getId(), booking.getStartsAt(),
                 booking.getEndsAt(), booking.getStatus(), booking.getServiceName(),
                 booking.getContactName(), booking.getCustomerPhone(),
-                booking.getContactEmail().orElse(null));
+                booking.getContactEmail().orElse(null), booking.getReminderStatus());
     }
 }

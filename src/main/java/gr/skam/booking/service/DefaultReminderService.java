@@ -4,9 +4,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import gr.skam.booking.dto.ReminderMessage;
 import gr.skam.booking.entity.Booking;
+import gr.skam.booking.entity.ReminderStatus;
 import gr.skam.booking.repository.BookingRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +49,22 @@ class DefaultReminderService implements ReminderService {
         // A managed entity: the change is written by dirty checking at commit.
         bookings.findById(bookingId)
                 .ifPresent(booking -> booking.markReminderSent(clock.instant()));
+    }
+
+    @Override
+    @Transactional
+    public Optional<ReminderStatus> recordFailedAttempt(long bookingId) {
+        return bookings.findById(bookingId)
+                .map(booking -> {
+                    booking.recordFailedReminderAttempt();
+                    return booking.getReminderStatus();
+                });
+    }
+
+    @Override
+    @Transactional
+    public void markUndeliverable(long bookingId) {
+        bookings.findById(bookingId).ifPresent(Booking::markReminderUndeliverable);
     }
 
     // The hash is written at commit, when dueReminders returns: before the scheduler

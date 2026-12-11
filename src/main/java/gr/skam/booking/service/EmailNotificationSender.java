@@ -68,8 +68,11 @@ class EmailNotificationSender implements NotificationSender {
             // The mail exception's message may contain the recipient's address, so the
             // new message names only the booking and the kind of failure (for example
             // MailAuthenticationException); the cause stays attached for debugging.
-            throw new NotificationFailedException("Reminder email for booking "
-                    + reminder.bookingId() + " failed: " + e.getClass().getSimpleName(), e);
+            String message = "Reminder email for booking " + reminder.bookingId()
+                    + " failed: " + e.getClass().getSimpleName();
+            throw MailFailures.isPermanent(e)
+                    ? NotificationFailedException.permanent(message, e)
+                    : NotificationFailedException.temporary(message, e);
         }
     }
 

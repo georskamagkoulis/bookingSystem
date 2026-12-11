@@ -6,10 +6,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import gr.skam.booking.dto.OwnerBookingResponse;
 import gr.skam.booking.dto.ReminderMessage;
 import gr.skam.booking.entity.Booking;
 import gr.skam.booking.entity.BookingContact;
 import gr.skam.booking.entity.Customer;
+import gr.skam.booking.entity.ReminderStatus;
 import gr.skam.booking.exception.NotificationFailedException;
 import gr.skam.booking.repository.BookingRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -170,6 +172,57 @@ class ReminderSchedulerTest {
     }
 
     @Test
+    void sentReminderIsMarkedSent() {
+        Booking booking = bookAt(LOCAL_NOW.plusHours(23), "nikos@example.com");
+
+        scheduler.sendDueReminders();
+
+        assertThat(reloaded(booking).getReminderStatus()).isEqualTo(ReminderStatus.SENT);
+    }
+
+    @Test
+    void rejectedAddressIsGivenUpAtOnceAndNeverRetried() {
+        Booking booking = bookAt(LOCAL_NOW.plusHours(23), "nikos@example.com");
+        sender.rejectAddressOf(booking.getId());
+
+        scheduler.sendDueReminders();
+        scheduler.sendDueReminders();
+
+        assertThat(sender.attempts()).isEqualTo(1);
+        assertThat(reloaded(booking).getReminderStatus())
+                .isEqualTo(ReminderStatus.UNDELIVERABLE);
+        assertThat(reloaded(booking).getReminderSentAt()).isEmpty();
+    }
+
+    @Test
+    void temporaryFailuresAreRetriedUpToTheMaximumNumberOfAttempts() {
+        Booking booking = bookAt(LOCAL_NOW.plusHours(23), "nikos@example.com");
+        sender.failFor(booking.getId());
+
+        runTimes(Booking.MAX_REMINDER_ATTEMPTS - 1);
+
+        assertThat(reloaded(booking).getReminderStatus()).isEqualTo(ReminderStatus.PENDING);
+
+        // The last allowed attempt, then one more run that must not try again.
+        runTimes(2);
+
+        assertThat(sender.attempts()).isEqualTo(Booking.MAX_REMINDER_ATTEMPTS);
+        assertThat(reloaded(booking).getReminderStatus())
+                .isEqualTo(ReminderStatus.UNDELIVERABLE);
+    }
+
+    @Test
+    void ownerSeesTheReminderStatus() {
+        Booking booking = bookAt(LOCAL_NOW.plusHours(23), "nikos@example.com");
+        sender.rejectAddressOf(booking.getId());
+
+        scheduler.sendDueReminders();
+
+        assertThat(OwnerBookingResponse.from(reloaded(booking)).reminderStatus())
+                .isEqualTo(ReminderStatus.UNDELIVERABLE);
+    }
+
+    @Test
     void storesOnlyTheHashOfTheCancelToken() {
         Booking booking = bookAt(LOCAL_NOW.plusHours(23), "nikos@example.com");
 
@@ -203,6 +256,12 @@ class ReminderSchedulerTest {
         assertThat(bookings.findByCancelTokenHash(CancelTokens.hash(sentToken))).isPresent();
     }
 
+    private void runTimes(int runs) {
+        for (int run = 0; run < runs; run++) {
+            scheduler.sendDueReminders();
+        }
+    }
+
     private Booking bookAt(LocalDateTime start, String email) {
         Booking booking = em.persist(new Booking(shop.haircut(), nikos,
                 new BookingContact("Nikos P", email), start, NOW));
@@ -222,14 +281,19 @@ class ReminderSchedulerTest {
 
         private final List<ReminderMessage> sent = new ArrayList<>();
         private final Set<Long> failingIds = new HashSet<>();
+        private final Set<Long> rejectedIds = new HashSet<>();
         private final List<String> attemptedTokens = new ArrayList<>();
 
         @Override
         public void sendReminder(ReminderMessage reminder) {
             attemptedTokens.add(reminder.cancelToken());
+            String failure = "Reminder for booking " + reminder.bookingId() + " failed";
+            if (rejectedIds.contains(reminder.bookingId())) {
+                throw NotificationFailedException.permanent(failure,
+                        new IllegalStateException("550 no such user"));
+            }
             if (failingIds.contains(reminder.bookingId())) {
-                throw new NotificationFailedException("Reminder for booking "
-                        + reminder.bookingId() + " failed",
+                throw NotificationFailedException.temporary(failure,
                         new IllegalStateException("mail server unavailable"));
             }
             sent.add(reminder);
@@ -237,6 +301,14 @@ class ReminderSchedulerTest {
 
         void failFor(long bookingId) {
             failingIds.add(bookingId);
+        }
+
+        void rejectAddressOf(long bookingId) {
+            rejectedIds.add(bookingId);
+        }
+
+        int attempts() {
+            return attemptedTokens.size();
         }
 
         void recover() {

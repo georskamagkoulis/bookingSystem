@@ -1,9 +1,14 @@
 package gr.skam.booking.service;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 import gr.skam.booking.dto.ReminderMessage;
 import gr.skam.booking.exception.NotificationFailedException;
+import jakarta.mail.Address;
+import jakarta.mail.SendFailedException;
+import jakarta.mail.internet.AddressException;
+import jakarta.mail.internet.InternetAddress;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mail.MailSendException;
@@ -90,7 +95,23 @@ class EmailNotificationSenderTest {
         assertThatThrownBy(() -> emailSender.sendReminder(REMINDER))
                 .isInstanceOf(NotificationFailedException.class)
                 .hasMessage("Reminder email for booking 7 failed: MailSendException")
-                .hasCauseInstanceOf(MailSendException.class);
+                .hasCauseInstanceOf(MailSendException.class)
+                .isInstanceOfSatisfying(NotificationFailedException.class,
+                        failure -> assertThat(failure.isPermanent()).isFalse());
+    }
+
+    @Test
+    void rejectedAddressBecomesPermanentFailure() throws AddressException {
+        InternetAddress nikos = new InternetAddress("nikos@example.com");
+        SendFailedException rejected = new SendFailedException("Invalid Addresses", null,
+                new Address[0], new Address[0], new Address[] {nikos});
+        Map<Object, Exception> failedMessages = Map.of("message", rejected);
+        willThrow(new MailSendException(failedMessages))
+                .given(mailSender).send(any(SimpleMailMessage.class));
+
+        assertThatThrownBy(() -> emailSender.sendReminder(REMINDER))
+                .isInstanceOfSatisfying(NotificationFailedException.class,
+                        failure -> assertThat(failure.isPermanent()).isTrue());
     }
 
     @Test

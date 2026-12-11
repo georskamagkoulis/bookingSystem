@@ -1,15 +1,18 @@
 package gr.skam.booking.service;
 
 import java.util.List;
+import java.util.Optional;
 
 import gr.skam.booking.dto.ReminderMessage;
+import gr.skam.booking.entity.ReminderStatus;
 
 /**
- * The database side of appointment reminders: which are due, and which were sent.
+ * The database side of appointment reminders: which are due, and how each attempt ended.
  *
- * <p>Each method is its own short transaction. Sending happens between the two calls,
- * outside any transaction, so a slow mail server never holds a database connection
- * and a failure of one reminder never rolls back the others.
+ * <p>Each method is its own short transaction. Sending happens between reading the due
+ * reminders and recording the outcome, outside any transaction, so a slow mail server
+ * never holds a database connection and a failure of one reminder never rolls back the
+ * others.
  */
 public interface ReminderService {
 
@@ -17,9 +20,9 @@ public interface ReminderService {
      * Lists the reminders that should be sent now.
      *
      * <p>A reminder is due for every confirmed booking with a contact email that starts
-     * after now and at most 24 hours from now, and whose reminder was not sent yet.
-     * Cancelled bookings and bookings that have already started are never included. A
-     * booking made less than 24 hours ahead is due at once.
+     * after now and at most 24 hours from now, and whose reminder is still pending
+     * (neither sent nor given up). Cancelled bookings and bookings that have already
+     * started are never included. A booking made less than 24 hours ahead is due at once.
      *
      * <p>Each due booking gets a new secret cancel token; only its hash is saved, when
      * this method's transaction commits, so before any reminder is sent. Preparing the
@@ -40,4 +43,26 @@ public interface ReminderService {
      * @param bookingId the booking whose reminder the channel accepted
      */
     void markSent(long bookingId);
+
+    /**
+     * Records a failed attempt that may succeed later, so the reminder is tried again.
+     *
+     * <p>After {@value gr.skam.booking.entity.Booking#MAX_REMINDER_ATTEMPTS} failed
+     * attempts the reminder is given up ({@link ReminderStatus#UNDELIVERABLE}). Does
+     * nothing if the booking no longer exists or its reminder is no longer pending.
+     *
+     * @param bookingId the booking whose reminder the channel did not accept
+     * @return the reminder's status afterwards; {@code UNDELIVERABLE} if this was the last
+     *         allowed attempt, and empty if the booking no longer exists
+     */
+    Optional<ReminderStatus> recordFailedAttempt(long bookingId);
+
+    /**
+     * Gives up a reminder that can never be delivered, such as one to a rejected address.
+     *
+     * <p>Does nothing if the booking no longer exists or its reminder was already sent.
+     *
+     * @param bookingId the booking whose reminder failed permanently
+     */
+    void markUndeliverable(long bookingId);
 }

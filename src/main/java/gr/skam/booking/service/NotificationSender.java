@@ -22,8 +22,9 @@ public interface NotificationSender {
      * marked as reminded. Delivery to the customer's inbox is not guaranteed.
      *
      * @param reminder what to send and to whom
-     * @throws NotificationFailedException if the channel did not accept the message; the
-     *         caller retries it later
+     * @throws NotificationFailedException if the channel did not accept the message;
+     *         {@link NotificationFailedException#isPermanent()} tells the caller whether
+     *         a later attempt can succeed
      */
     void sendReminder(ReminderMessage reminder);
 }
