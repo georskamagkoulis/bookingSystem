@@ -94,7 +94,23 @@ All times are local to the shop (Europe/Athens), in ISO format without a zone.
 | `GET` | `/api/businesses/{slug}` | `200` public details of the shop |
 | `GET` | `/api/businesses/{slug}/services` | `200` active services, sorted by name |
 | `GET` | `/api/businesses/{slug}/services/{id}/slots?date=2026-03-02` | `200` free start times (every 15 minutes) |
+| `GET` | `/api/businesses/{slug}/services/{id}/slots?from=2026-03-02&to=2026-03-08` | `200` free start times of each day, both ends included, at most 14 days |
 | `POST` | `/api/businesses/{slug}/bookings` | `201` the confirmed booking |
+| `POST` | `/api/public/cancellations/lookup` with `{"token": "..."}` | `200` shop, service and start of the booking the cancel link opens; changes nothing |
+| `POST` | `/api/public/cancellations/cancel` with `{"token": "..."}` | `200` the booking, cancelled; the link then stops working |
+
+The range form answers with every day of the range, closed days included, from one
+query for the bookings and one for the opening hours:
+
+```json
+{
+  "serviceOfferingId": 1,
+  "days": [
+    {"date": "2026-03-02", "startTimes": ["10:15:00", "10:30:00"]},
+    {"date": "2026-03-03", "startTimes": []}
+  ]
+}
+```
 
 Booking request:
 
@@ -115,11 +131,21 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details:
 | `400` | Malformed JSON or invalid fields; `errors` holds one message per field |
 | `404` | Unknown shop, or a service that is inactive or belongs to another shop |
 | `409` | The slot overlaps an existing booking |
-| `422` | The start (or the `slots` date) is in the past or more than 90 days ahead, or the appointment does not fit in the opening hours |
+| `422` | The start (or a `slots` day) is in the past or more than 90 days ahead, a `slots` range ends before it starts or is longer than 14 days, or the appointment does not fit in the opening hours, or the phone already has 2 upcoming bookings at the shop |
 
 Bookings open 90 days ahead: the last bookable day is today plus 90 days. Every booking
 keeps the name and email submitted with it; a later booking with the same phone cannot
 change them, so the owner's list and the reminder always use the booking's own details.
+A shop's customer record holds only the phone number (data minimisation): it recognises
+the same person across bookings, nothing more. Phones are stored in one form (E.164):
+`6912345678`, `+306912345678` and `00306912345678` are the same customer; a 10-digit
+number starting with `69` or `2` is taken as Greek.
+
+One phone may hold at most 2 confirmed bookings at a shop that have not started yet;
+cancelled and past bookings do not count, nor bookings at other shops. The 422 answer
+only says to call the shop, so it does not reveal that a number already has bookings.
+Phones are not verified, so someone could block a number by booking with it; the owner
+can cancel such bookings. Phone verification and rate limiting are planned for stage 7.
 
 ### Owner endpoints
 
@@ -130,7 +156,7 @@ token, never from the URL, so an owner can only see and change their own shop's 
 | Method | Path | Result |
 |---|---|---|
 | `POST` | `/api/auth/login` | `200` `{"token": "...", "expiresAt": "..."}`; `401` for any wrong login |
-| `GET` | `/api/owner/bookings?date=2026-03-02` | `200` that day's bookings, cancelled ones included, with customer contact details |
+| `GET` | `/api/owner/bookings?date=2026-03-02` | `200` that day's bookings, cancelled ones included, with customer contact details and `reminderStatus` |
 | `POST` | `/api/owner/bookings/{id}/cancel` | `200` the cancelled booking; `404` if it is not your shop's; `422` if it has already started |
 
 ```bash
@@ -156,12 +182,20 @@ and per email are required before the API goes online (stage 7).
 ### Email reminders
 
 Every 5 minutes (`booking.reminders.interval`) a scheduler looks for confirmed bookings
-that start within the next 24 hours, have an email and have no reminder yet, and sends
-each one a short plain-text email in Greek: shop, service, date and time (Greek time),
-and the shop's phone for cancelling. A booking is marked as reminded only after the mail
-server accepted the email; a failure is logged with the booking id only and retried at
-the next run, until the appointment starts. Cancelled and started bookings never get one.
+that start within the next 24 hours, have an email and whose reminder is still pending,
+and sends each one a short plain-text email in Greek: shop, service, date and time
+(Greek time), and the shop's phone for cancelling. A booking is marked as reminded only
+after the mail server accepted the email. Cancelled and started bookings never get one.
 A booking made less than 24 hours ahead gets its reminder at the next run.
+
+Each reminder has a status, which the owner sees as `reminderStatus` in the bookings
+list: `PENDING`, `SENT` or `UNDELIVERABLE`. A failure is logged with the booking id only.
+If the mail server rejected the address (a 5xx answer to the recipient, or an address
+that cannot be written), retrying cannot help: the reminder becomes `UNDELIVERABLE` at
+once. Any other failure (server down, timeout, login refused, mailbox full) is retried
+at the next run, at most 3 attempts in total and never after the appointment starts;
+after the third failure it becomes `UNDELIVERABLE` too. An `UNDELIVERABLE` reminder tells
+the owner to call the customer instead. A booking without an email stays `PENDING`.
 
 The mail server comes only from environment variables:
 
@@ -173,11 +207,34 @@ The mail server comes only from environment variables:
 | `SPRING_MAIL_PASSWORD` | the SMTP password or API key |
 | `BOOKING_MAIL_FROM` | `Demo Barber <no-reply@example.com>`; required when the host is set |
 | `BOOKING_REMINDERS_ENABLED` | `false` turns the scheduler off (default `true`) |
+| `BOOKING_CANCEL_PAGE_URL` | `https://example.github.io/barbershop-template/cancel.html`; empty (default) means no cancel link |
 
 Without `SPRING_MAIL_HOST` (development, tests) no email is sent: each due reminder is
 only logged, by booking id, never with names or addresses. With the host set but no
 `BOOKING_MAIL_FROM`, the application refuses to start. Run the scheduler on one
 instance only; two instances would both send the same reminders.
+
+#### Cancel link
+
+When `BOOKING_CANCEL_PAGE_URL` is set, each reminder also carries a link the customer
+can use to cancel without calling: that page, then `#` and a secret token (32 random
+bytes, Base64url, 43 characters). The page reads the token from the URL fragment and
+sends it in the JSON body of `POST /api/public/cancellations/lookup` (show) and
+`.../cancel` (cancel). The fragment never leaves the browser and the body is not part of
+any URL, so the token is in no host's or proxy's access log and in no `Referer` header.
+
+- Both endpoints are `POST` only. Mail scanners and link previews open links with
+  `GET` and reach nothing; the lookup shows no name, phone or email.
+- The database keeps only the token's SHA-256 hash, so a copy of the database cannot
+  cancel anything. A new token is made each time the reminder is prepared, so a resent
+  reminder's link replaces the earlier one.
+- A link works only while the booking is confirmed and has not started. Cancelling, by
+  the customer or the owner, deletes the hash, so the link works exactly once.
+- A body without a well-formed token gets `400` (the format is public, so this says
+  nothing). Any well-formed token that opens nothing (unknown, replaced, used, started)
+  gets the same `404`.
+- The page URL must be `https` (`http` only for `localhost`) without its own `#`;
+  otherwise the application does not start.
 
 ## Quality checks
 
@@ -209,6 +266,7 @@ src/main/java/gr/skam/booking/
 ├── BookingSystemApplication.java   Entry point
 ├── config/        Spring setup
 │   ├── TimeConfig            The one Clock every time calculation uses (Europe/Athens)
+│   ├── RandomConfig          The one SecureRandom every secret comes from
 │   ├── SchedulingConfig      Turns @Scheduled on unless booking.reminders.enabled=false
 │   ├── CorsProperties        Which web pages may call the public API from a browser
 │   ├── SecurityConfig        Who may call which endpoint; CORS rules; password hashing
@@ -222,27 +280,36 @@ src/main/java/gr/skam/booking/
 ├── controller/    HTTP only: URLs, JSON, status codes
 │   ├── HealthController       GET /api/health
 │   ├── CatalogController      Public shop details and services
-│   ├── BookingController      Public free slots and new bookings
+│   ├── BookingController      Public new bookings
+│   ├── SlotController         Public free slots: one day or up to 14 days
 │   ├── AuthController         Owner login
 │   ├── OwnerBookingController Owner's list and cancel
+│   ├── CancellationController Customer's cancel link: lookup and cancel, token in the body
 │   └── ApiExceptionHandler    Exceptions → problem details (400/401/404/409/422)
 ├── service/       Business rules, one transaction per public method
 │   ├── CatalogService / DefaultCatalogService
-│   ├── BookingService / DefaultBookingService            Free slots, overlaps, opening hours
+│   ├── AvailabilityService / DefaultAvailabilityService  Free slots of one day or a range
+│   ├── BookingService / DefaultBookingService            Overlaps, opening hours, limits
+│   ├── BookingHorizon         Shared "from now until 90 days ahead" rule
+│   ├── PhoneNumbers           The one canonical (E.164) form of a phone number
 │   ├── AuthService / DefaultAuthService                  Owner login
 │   ├── OwnerAccountService / DefaultOwnerAccountService  Creating owner accounts (operator)
 │   ├── OwnerBookingService / DefaultOwnerBookingService  Owner's view, always per business
 │   ├── ShopLookup             Shared "find the shop or 404"
+│   ├── CustomerCancellationService / DefaultCustomerCancellationService  Cancel by token
+│   ├── CancelTokens           Random cancel tokens and their SHA-256 hashes
 │   ├── ReminderService / DefaultReminderService          Due reminders, marking them sent
 │   ├── ReminderScheduler      Every 5 minutes: sends due reminders, one at a time
 │   └── NotificationSender     Delivers a reminder; email, or log only without SMTP
 ├── repository/    Spring Data JPA queries, scoped to one business (except the reminder
-│                  query, which the scheduler runs for all shops)
+│                  query, which the scheduler runs for all shops, and the lookup by
+│                  cancel token hash, where the secret token itself is the scope)
 ├── entity/        Business, ServiceOffering, OpeningHours, Customer, Booking,
-│                  BookingContact, BookingStatus, OwnerAccount
+│                  BookingContact, BookingStatus, ReminderStatus, OwnerAccount
 ├── dto/           Request, response and reminder records (no entity leaves the service layer)
 └── exception/     ResourceNotFound (404), BookingConflict (409), InvalidBooking (422),
-                   InvalidCredentials (401), NotificationFailed (reminder not sent)
+                   InvalidCredentials (401), NotificationFailed (reminder not sent;
+                   permanent or temporary), BookingLimitExceeded (422)
 
 src/main/resources/
 ├── application.properties       Settings; secrets only from environment variables
