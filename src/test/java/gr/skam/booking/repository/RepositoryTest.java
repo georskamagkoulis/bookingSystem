@@ -61,7 +61,7 @@ class RepositoryTest {
         barber = em.persist(new Business("Kostas Barber", "kostas-barber", "2101234567"));
         salon = em.persist(new Business("Maria Salon", "maria-salon", "2107654321"));
         haircut = em.persist(new ServiceOffering(barber, "Haircut", 30, 1200L));
-        nikos = em.persist(new Customer(barber, "Nikos P", "6912345678", "nikos@example.com"));
+        nikos = em.persist(new Customer(barber, "6912345678"));
     }
 
     @Test
@@ -110,7 +110,7 @@ class RepositoryTest {
 
     @Test
     void rejectsSamePhoneTwiceInOneBusiness() {
-        Customer twin = new Customer(barber, "Other", "6912345678", "other@example.com");
+        Customer twin = new Customer(barber, "6912345678");
 
         assertThatThrownBy(() -> customers.saveAndFlush(twin))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -129,7 +129,7 @@ class RepositoryTest {
     @Test
     void bookingRejectsCustomerOfAnotherBusiness() {
         Customer salonCustomer = em.persist(
-                new Customer(salon, "Eleni K", "6998765432", "eleni@example.com"));
+                new Customer(salon, "6998765432"));
 
         assertThatThrownBy(() -> new Booking(haircut, salonCustomer, CONTACT, MONDAY_9,
                 CREATED_AT))

@@ -221,7 +221,7 @@ public class Booking {
     /**
      * Returns the name submitted with this booking.
      *
-     * @return this booking's contact name, not the one stored on the shared customer row
+     * @return this booking's contact name; the customer row holds no name at all
      */
     public String getContactName() {
         return contact.getFullName();

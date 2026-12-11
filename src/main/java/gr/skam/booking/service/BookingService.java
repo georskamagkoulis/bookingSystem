@@ -6,6 +6,7 @@ import gr.skam.booking.dto.AvailableSlotsResponse;
 import gr.skam.booking.dto.BookingRequest;
 import gr.skam.booking.dto.BookingResponse;
 import gr.skam.booking.exception.BookingConflictException;
+import gr.skam.booking.exception.BookingLimitExceededException;
 import gr.skam.booking.exception.InvalidBookingException;
 import gr.skam.booking.exception.ResourceNotFoundException;
 
@@ -43,12 +44,18 @@ public interface BookingService {
     /**
      * Books an appointment for a customer of a business.
      *
-     * <p>A customer is recognised by phone; a new phone creates a new customer, a known
-     * phone reuses the stored customer. The request's name and email are stored on the
+     * <p>A customer is recognised by phone, normalized first (Greek numbers get {@code +30},
+     * {@code 00} becomes {@code +}), so {@code 6912345678} and {@code +306912345678} are
+     * the same customer. A new phone creates a new customer, a known phone reuses the
+     * stored customer. The request's name and email are stored on the
      * booking itself, so the owner's view and this booking's reminder use exactly what
      * was submitted with it, and no later booking with the same phone can change them.
      * Bookings of the same business are made one after the other, so two requests for
      * the same slot cannot both succeed.
+     *
+     * <p>One phone may hold at most 2 confirmed bookings at the business that have not
+     * started yet. Cancelled and past bookings, and bookings at other businesses, do not
+     * count.
      *
      * @param slug the URL identifier of the business
      * @param request the validated booking request
@@ -59,6 +66,8 @@ public interface BookingService {
      *         last bookable day, or the appointment does not fit inside one opening
      *         period of that day
      * @throws BookingConflictException if the slot overlaps a confirmed booking
+     * @throws BookingLimitExceededException if the phone already holds the maximum number
+     *         of upcoming bookings at this business
      */
     BookingResponse book(String slug, BookingRequest request);
 }

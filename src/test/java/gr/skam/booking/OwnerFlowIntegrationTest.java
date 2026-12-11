@@ -211,7 +211,7 @@ class OwnerFlowIntegrationTest {
         Business shop = persist(new Business(slug, slug, "2100000000"));
         ServiceOffering haircut = persist(new ServiceOffering(shop, "Haircut", 30, 1200L));
         String email = slug + "@client.test";
-        Customer customer = persist(new Customer(shop, customerName, "6900000000", email));
+        Customer customer = persist(new Customer(shop, "6900000000"));
         return persist(new Booking(haircut, customer,
                 new BookingContact(customerName, email), NEXT_MONDAY_10, NOW));
     }

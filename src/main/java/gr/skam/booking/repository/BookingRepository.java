@@ -55,6 +55,28 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             LocalDateTime to);
 
     /**
+     * Counts the confirmed bookings of one phone number at a business that start after a
+     * given time.
+     *
+     * <p>Bookings of the same phone at other businesses never count, nor do cancelled
+     * ones, nor a booking that starts exactly at {@code after}.
+     *
+     * @param businessId the id of the business
+     * @param phone the customer's phone, matched exactly as stored
+     * @param after the current local time of the shop, excluded
+     * @return how many upcoming bookings that phone holds at the business; 0 for a phone
+     *         the business has never seen
+     */
+    @Query("""
+            select count(b) from Booking b
+            where b.business.id = :businessId
+              and b.customer.phone = :phone
+              and b.status = gr.skam.booking.entity.BookingStatus.CONFIRMED
+              and b.startsAt > :after""")
+    long countConfirmedByPhoneStartingAfter(long businessId, String phone,
+            LocalDateTime after);
+
+    /**
      * Lists every booking of a business that starts inside a time window, cancelled ones
      * included, with the customer and offering already loaded.
      *

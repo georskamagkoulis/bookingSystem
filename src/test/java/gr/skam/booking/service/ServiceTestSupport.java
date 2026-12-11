@@ -42,11 +42,12 @@ final class ServiceTestSupport {
         em.persist(new OpeningHours(barber, DayOfWeek.MONDAY, LocalTime.of(17, 0),
                 LocalTime.of(21, 0)));
         em.flush();
-        return new Shop(barber, haircut, colour);
+        return new Shop(barber, haircut, salon, colour);
     }
 
     /** The entities a test may refer to. */
-    record Shop(Business barber, ServiceOffering haircut, ServiceOffering salonColour) {
+    record Shop(Business barber, ServiceOffering haircut, Business salon,
+            ServiceOffering salonColour) {
     }
 
     /** Replaces the application clock with one fixed at {@link #NOW} in Athens. */

@@ -54,8 +54,7 @@ class ReminderSchedulerTest {
     @BeforeEach
     void setUp() {
         shop = ServiceTestSupport.saveShops(em);
-        nikos = em.persist(new Customer(shop.barber(), "Nikos P", "6912345678",
-                "nikos@example.com"));
+        nikos = em.persist(new Customer(shop.barber(), "6912345678"));
         sender = new RecordingSender();
         scheduler = new ReminderScheduler(reminderService, sender);
     }

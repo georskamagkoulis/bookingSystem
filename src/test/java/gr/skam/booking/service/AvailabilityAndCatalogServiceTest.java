@@ -63,8 +63,7 @@ class AvailabilityAndCatalogServiceTest {
 
     @Test
     void hidesStartsThatWouldOverlapABooking() {
-        Customer nikos = em.persist(new Customer(shop.barber(), "Nikos P", "6912345678",
-                "nikos@example.com"));
+        Customer nikos = em.persist(new Customer(shop.barber(), "6912345678"));
         em.persist(new Booking(shop.haircut(), nikos,
                 new BookingContact("Nikos P", "nikos@example.com"), NEXT_MONDAY.atTime(10, 0),
                 NOW));

@@ -7,9 +7,14 @@ import java.time.LocalTime;
 import gr.skam.booking.dto.BookingRequest;
 import gr.skam.booking.dto.BookingResponse;
 import gr.skam.booking.dto.OwnerBookingResponse;
+import gr.skam.booking.entity.Booking;
+import gr.skam.booking.entity.BookingContact;
 import gr.skam.booking.entity.BookingStatus;
+import gr.skam.booking.entity.Customer;
 import gr.skam.booking.entity.OpeningHours;
+import gr.skam.booking.entity.ServiceOffering;
 import gr.skam.booking.exception.BookingConflictException;
+import gr.skam.booking.exception.BookingLimitExceededException;
 import gr.skam.booking.exception.InvalidBookingException;
 import gr.skam.booking.exception.ResourceNotFoundException;
 import gr.skam.booking.repository.BookingRepository;
@@ -21,6 +26,7 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 
 import static gr.skam.booking.service.ServiceTestSupport.NEXT_MONDAY;
+import static gr.skam.booking.service.ServiceTestSupport.NOW;
 import static gr.skam.booking.service.ServiceTestSupport.SUNDAY;
 import static gr.skam.booking.service.ServiceTestSupport.TODAY;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,6 +43,7 @@ class BookingServiceTest {
 
     private static final String SLUG = "kostas-barber";
     private static final String PHONE = "6912345678";
+    private static final String CANONICAL_PHONE = "+306912345678";
 
     private final BookingService service;
     private final TestEntityManager em;
@@ -65,8 +72,8 @@ class BookingServiceTest {
         assertThat(response.startsAt()).isEqualTo(NEXT_MONDAY.atTime(10, 0));
         assertThat(response.endsAt()).isEqualTo(NEXT_MONDAY.atTime(10, 30));
         assertThat(response.status()).isEqualTo(BookingStatus.CONFIRMED);
-        assertThat(customers.findByBusinessIdAndPhone(shop.barber().getId(), PHONE))
-                .isPresent();
+        assertThat(customers.findByBusinessIdAndPhone(shop.barber().getId(),
+                CANONICAL_PHONE)).isPresent();
     }
 
     @Test
@@ -75,6 +82,26 @@ class BookingServiceTest {
         service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(11, 0)));
 
         assertThat(customers.count()).isEqualTo(1);
+    }
+
+    @Test
+    void samePhoneInAnyFormatIsOneCustomerStoredInCanonicalForm() {
+        service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(10, 0)));
+        service.book(SLUG, haircutWithPhoneAt("+306912345678", NEXT_MONDAY.atTime(11, 0)));
+
+        assertThat(customers.findAll()).singleElement()
+                .extracting(Customer::getPhone)
+                .isEqualTo(CANONICAL_PHONE);
+    }
+
+    @Test
+    void phoneFormatsShareTheBookingLimit() {
+        service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(10, 0)));
+        service.book(SLUG, haircutWithPhoneAt("+306912345678", NEXT_MONDAY.atTime(11, 0)));
+
+        assertThatThrownBy(() -> service.book(SLUG,
+                haircutWithPhoneAt("00306912345678", NEXT_MONDAY.atTime(12, 0))))
+                .isInstanceOf(BookingLimitExceededException.class);
     }
 
     @Test
@@ -128,6 +155,64 @@ class BookingServiceTest {
         BookingResponse again = service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(10, 0)));
 
         assertThat(again.status()).isEqualTo(BookingStatus.CONFIRMED);
+    }
+
+    @Test
+    void allowsTwoUpcomingBookingsPerPhoneAndRejectsTheThird() {
+        service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(10, 0)));
+        service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(11, 0)));
+
+        assertThatThrownBy(() -> service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(12, 0))))
+                .isInstanceOf(BookingLimitExceededException.class)
+                .hasMessage("This booking cannot be completed online; please call the shop");
+        assertThat(bookings.count()).isEqualTo(2);
+    }
+
+    @Test
+    void limitIsPerPhone() {
+        service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(10, 0)));
+        service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(11, 0)));
+
+        BookingResponse other = service.book(SLUG, new BookingRequest(shop.haircut().getId(),
+                NEXT_MONDAY.atTime(12, 0), "Eleni K", "6998765432", null));
+
+        assertThat(other.status()).isEqualTo(BookingStatus.CONFIRMED);
+    }
+
+    @Test
+    void cancelledBookingsDoNotCountTowardsTheLimit() {
+        BookingResponse first = service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(10, 0)));
+        service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(11, 0)));
+        bookings.findById(first.id()).orElseThrow().cancel();
+
+        BookingResponse third = service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(12, 0)));
+
+        assertThat(third.status()).isEqualTo(BookingStatus.CONFIRMED);
+    }
+
+    @Test
+    void startedBookingsDoNotCountTowardsTheLimit() {
+        // "Now" is 10:05: one appointment is over, the other started exactly at 10:05.
+        Customer nikos = em.persist(new Customer(shop.barber(), CANONICAL_PHONE));
+        persistBooking(shop.haircut(), nikos, TODAY.atTime(9, 0));
+        persistBooking(shop.haircut(), nikos, TODAY.atTime(10, 5));
+
+        service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(10, 0)));
+        BookingResponse second = service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(11, 0)));
+
+        assertThat(second.status()).isEqualTo(BookingStatus.CONFIRMED);
+    }
+
+    @Test
+    void bookingsAtAnotherShopDoNotCountTowardsTheLimit() {
+        Customer atSalon = em.persist(new Customer(shop.salon(), CANONICAL_PHONE));
+        persistBooking(shop.salonColour(), atSalon, NEXT_MONDAY.atTime(10, 0));
+        persistBooking(shop.salonColour(), atSalon, NEXT_MONDAY.atTime(12, 0));
+
+        service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(10, 0)));
+        BookingResponse second = service.book(SLUG, haircutAt(NEXT_MONDAY.atTime(11, 0)));
+
+        assertThat(second.status()).isEqualTo(BookingStatus.CONFIRMED);
     }
 
     @Test
@@ -210,6 +295,14 @@ class BookingServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
+    // Bypasses the service, to set up bookings it would refuse, such as ones in the past.
+    private void persistBooking(ServiceOffering offering, Customer customer,
+            LocalDateTime start) {
+        em.persist(new Booking(offering, customer,
+                new BookingContact("Nikos P", "nikos@example.com"), start, NOW));
+        em.flush();
+    }
+
     // Reloads from the database, so the test does not just read back the objects it made.
     private OwnerBookingResponse ownerView(long bookingId) {
         em.flush();
@@ -218,7 +311,11 @@ class BookingServiceTest {
     }
 
     private BookingRequest haircutAt(LocalDateTime start) {
-        return new BookingRequest(shop.haircut().getId(), start, "Nikos P", PHONE,
+        return haircutWithPhoneAt(PHONE, start);
+    }
+
+    private BookingRequest haircutWithPhoneAt(String phone, LocalDateTime start) {
+        return new BookingRequest(shop.haircut().getId(), start, "Nikos P", phone,
                 "nikos@example.com");
     }
 }
