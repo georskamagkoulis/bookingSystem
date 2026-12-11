@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * lock run for real instead of being mocked.
  */
 @DataJpaTest
-@Import({DefaultBookingService.class, ShopLookup.class,
+@Import({DefaultBookingService.class, BookingHorizon.class, ShopLookup.class,
         ServiceTestSupport.FixedClockConfig.class})
 class BookingServiceTest {
 

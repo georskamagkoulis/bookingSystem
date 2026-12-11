@@ -1,7 +1,10 @@
 package gr.skam.booking.service;
 
 import java.time.DayOfWeek;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import gr.skam.booking.entity.Business;
 import gr.skam.booking.entity.OpeningHours;
@@ -55,6 +58,14 @@ class ShopLookup {
     List<OpeningHours> openingPeriods(Business business, DayOfWeek dayOfWeek) {
         return openingHours.findByBusinessIdAndDayOfWeekOrderByOpensAt(business.getId(),
                 dayOfWeek);
+    }
+
+    // One query for the whole week; each weekday's periods stay sorted by opening time.
+    Map<DayOfWeek, List<OpeningHours>> weeklyOpeningPeriods(Business business) {
+        return openingHours.findByBusinessIdOrderByOpensAt(business.getId())
+                .stream()
+                .collect(Collectors.groupingBy(OpeningHours::getDayOfWeek,
+                        () -> new EnumMap<>(DayOfWeek.class), Collectors.toList()));
     }
 
     private static ResourceNotFoundException businessNotFound() {

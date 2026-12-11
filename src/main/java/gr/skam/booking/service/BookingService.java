@@ -1,8 +1,5 @@
 package gr.skam.booking.service;
 
-import java.time.LocalDate;
-
-import gr.skam.booking.dto.AvailableSlotsResponse;
 import gr.skam.booking.dto.BookingRequest;
 import gr.skam.booking.dto.BookingResponse;
 import gr.skam.booking.exception.BookingConflictException;
@@ -11,7 +8,10 @@ import gr.skam.booking.exception.InvalidBookingException;
 import gr.skam.booking.exception.ResourceNotFoundException;
 
 /**
- * The schedule of a business: which times are free, and booking one of them.
+ * Books appointments in the schedule of a business.
+ *
+ * <p>Which times are free is {@link AvailabilityService}'s job; this interface only
+ * writes.
  *
  * <p>A business has one appointment at a time: bookings may not overlap any confirmed
  * booking of the same business, whatever the offering. Times are local to the shop.
@@ -21,25 +21,6 @@ import gr.skam.booking.exception.ResourceNotFoundException;
  * 9999 out of the date arithmetic and the database.
  */
 public interface BookingService {
-
-    /**
-     * Lists the free start times of an offering on one day.
-     *
-     * <p>Candidate times start at each opening period's start and repeat every 15
-     * minutes. A time is free when the whole appointment fits inside the period, it is
-     * still in the future, and it overlaps no confirmed booking. The result is a
-     * snapshot: a time may be taken by someone else before the customer books it.
-     *
-     * @param slug the URL identifier of the business
-     * @param offeringId the offering to book
-     * @param date the day, in the shop's local calendar
-     * @return the free start times in ascending order
-     * @throws ResourceNotFoundException if the business does not exist, or the offering
-     *         does not exist, is inactive or belongs to another business
-     * @throws InvalidBookingException if the day is before today or after the last
-     *         bookable day
-     */
-    AvailableSlotsResponse availableSlots(String slug, long offeringId, LocalDate date);
 
     /**
      * Books an appointment for a customer of a business.

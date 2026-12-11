@@ -1,12 +1,9 @@
 package gr.skam.booking.controller;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 
 import gr.skam.booking.config.WebSecurityTestConfig;
-import gr.skam.booking.dto.AvailableSlotsResponse;
 import gr.skam.booking.dto.BookingRequest;
 import gr.skam.booking.dto.BookingResponse;
 import gr.skam.booking.dto.BusinessResponse;
@@ -141,29 +138,6 @@ class BookingApiTest {
                 .bodyJson().extractingPath("$.name").isEqualTo("Kostas Barber");
         assertThat(mvc.get().uri("/api/businesses/kostas-barber/services").exchange())
                 .bodyJson().extractingPath("$[0].priceCents").isEqualTo(1200);
-    }
-
-    @Test
-    void returnsFreeSlotsForTheRequestedDate() {
-        LocalDate date = LocalDate.of(2026, 3, 9);
-        given(bookingService.availableSlots(SLUG, 1L, date)).willReturn(
-                new AvailableSlotsResponse(date, 1L, List.of(LocalTime.of(9, 0))));
-
-        MvcTestResult result = mvc.get()
-                .uri("/api/businesses/kostas-barber/services/1/slots?date=2026-03-09")
-                .exchange();
-
-        assertThat(result).hasStatusOk();
-        assertThat(result).bodyJson().extractingPath("$.startTimes[0]").isEqualTo("09:00:00");
-    }
-
-    @Test
-    void requiresTheDateParameterForSlots() {
-        MvcTestResult result = mvc.get()
-                .uri("/api/businesses/kostas-barber/services/1/slots")
-                .exchange();
-
-        assertThat(result).hasStatus(400);
     }
 
     private MvcTestResult post(String json) {

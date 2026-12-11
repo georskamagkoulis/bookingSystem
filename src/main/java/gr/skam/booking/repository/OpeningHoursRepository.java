@@ -18,4 +18,13 @@ public interface OpeningHoursRepository extends JpaRepository<OpeningHours, Long
      */
     List<OpeningHours> findByBusinessIdAndDayOfWeekOrderByOpensAt(long businessId,
             DayOfWeek dayOfWeek);
+
+    /**
+     * Lists every opening period of a business, for all weekdays at once.
+     *
+     * @param businessId the id of the business
+     * @return the periods sorted by opening time (weekdays mixed); empty if the business
+     *         has no opening hours
+     */
+    List<OpeningHours> findByBusinessIdOrderByOpensAt(long businessId);
 }

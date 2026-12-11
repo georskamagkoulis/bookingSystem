@@ -25,19 +25,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Tests the read-only services that feed the booking page. */
 @DataJpaTest
-@Import({DefaultBookingService.class, DefaultCatalogService.class, ShopLookup.class,
+@Import({DefaultAvailabilityService.class, BookingHorizon.class, DefaultCatalogService.class,
+        ShopLookup.class,
         ServiceTestSupport.FixedClockConfig.class})
 class AvailabilityAndCatalogServiceTest {
 
     private static final String SLUG = "kostas-barber";
 
-    private final BookingService availability;
+    private final AvailabilityService availability;
     private final CatalogService catalog;
     private final TestEntityManager em;
 
     private ServiceTestSupport.Shop shop;
 
-    AvailabilityAndCatalogServiceTest(BookingService availability,
+    AvailabilityAndCatalogServiceTest(AvailabilityService availability,
             CatalogService catalog, TestEntityManager em) {
         this.availability = availability;
         this.catalog = catalog;
