@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import gr.skam.booking.entity.Booking;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 /** Stores and finds {@link Booking} rows. */
@@ -119,6 +120,40 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
               and b.contact.email is not null
             order by b.startsAt, b.id""")
     List<Booking> findDueForReminder(LocalDateTime from, LocalDateTime to);
+
+    /**
+     * Finds the booking that a customer's cancel link points to.
+     *
+     * <p>Matched by the hash of the token, through the unique index on that column. The
+     * business and offering are loaded in the same query, because the cancel page shows
+     * the shop and service names.
+     *
+     * @param cancelTokenHash the SHA-256 of the token in lower-case hex
+     * @return the booking, or empty if no booking has that hash
+     */
+    @Query("""
+            select b from Booking b
+            join fetch b.business
+            join fetch b.serviceOffering
+            where b.cancelTokenHash = :cancelTokenHash""")
+    Optional<Booking> findByCancelTokenHash(String cancelTokenHash);
+
+    /**
+     * Deletes the cancel token hash of a booking, so its cancel link opens nothing any more.
+     *
+     * <p>A bulk update, which goes straight to the database and bypasses the persistence
+     * context. Pending changes are therefore flushed first, and the context is cleared
+     * afterwards: otherwise a later flush of the managed booking, which still holds the
+     * old hash in memory, could write it back with the rest of the row. Entities loaded
+     * before the call are detached afterwards; read what you need from them, but do not
+     * change them.
+     *
+     * @param bookingId the booking whose link must stop working; nothing happens if it
+     *                  does not exist or has no hash
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Booking b set b.cancelTokenHash = null where b.id = :bookingId")
+    void forgetCancelToken(long bookingId);
 
     /**
      * Finds one booking of a business.

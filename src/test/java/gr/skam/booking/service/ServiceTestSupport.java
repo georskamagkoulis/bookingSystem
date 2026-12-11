@@ -1,11 +1,13 @@
 package gr.skam.booking.service;
 
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.Arrays;
 
 import gr.skam.booking.entity.Business;
 import gr.skam.booking.entity.OpeningHours;
@@ -13,6 +15,7 @@ import gr.skam.booking.entity.ServiceOffering;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 
 /**
  * Shared fixed data for the service tests.
@@ -48,6 +51,34 @@ final class ServiceTestSupport {
     /** The entities a test may refer to. */
     record Shop(Business barber, ServiceOffering haircut, Business salon,
             ServiceOffering salonColour) {
+    }
+
+    /** Provides the cancel token maker, fed by a {@link CountingRandom}. */
+    @TestConfiguration
+    @Import(CancelTokens.class)
+    static class TokenConfig {
+
+        @Bean
+        SecureRandom secureRandom() {
+            return new CountingRandom();
+        }
+    }
+
+    /**
+     * A predictable stand-in for {@link SecureRandom}: each call fills the bytes with the
+     * next value of a counter, so tokens differ between calls but every run is the same.
+     */
+    static final class CountingRandom extends SecureRandom {
+
+        private static final long serialVersionUID = 1L;
+
+        private byte next;
+
+        @Override
+        public void nextBytes(byte[] bytes) {
+            next++;
+            Arrays.fill(bytes, next);
+        }
     }
 
     /** Replaces the application clock with one fixed at {@link #NOW} in Athens. */

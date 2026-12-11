@@ -18,9 +18,12 @@ import gr.skam.booking.entity.Booking;
  * @param shopPhone the shop's phone, for cancelling or changing the appointment
  * @param serviceName the booked service
  * @param startsAt the start of the appointment in the shop's local time (Europe/Athens)
+ * @param cancelToken the secret of this reminder's cancel link; only its hash is stored,
+ *                    and it is never logged
  */
 public record ReminderMessage(long bookingId, String recipientName, String recipientEmail,
-        String shopName, String shopPhone, String serviceName, LocalDateTime startsAt) {
+        String shopName, String shopPhone, String serviceName, LocalDateTime startsAt,
+        String cancelToken) {
 
     /**
      * Checks that no part of the message is missing.
@@ -34,6 +37,7 @@ public record ReminderMessage(long bookingId, String recipientName, String recip
         Objects.requireNonNull(shopPhone, "shopPhone");
         Objects.requireNonNull(serviceName, "serviceName");
         Objects.requireNonNull(startsAt, "startsAt");
+        Objects.requireNonNull(cancelToken, "cancelToken");
     }
 
     /**
@@ -41,22 +45,24 @@ public record ReminderMessage(long bookingId, String recipientName, String recip
      * because it reads the lazy business and offering.
      *
      * @param booking the booking to remind about; must be saved and have a contact email
+     * @param cancelToken the token whose hash was just stored on the booking
      * @return the reminder for that booking
      * @throws IllegalArgumentException if the booking has no contact email
      */
-    public static ReminderMessage from(Booking booking) {
+    public static ReminderMessage from(Booking booking, String cancelToken) {
         String email = booking.getContactEmail().orElseThrow(
                 () -> new IllegalArgumentException("Booking has no contact email"));
         return new ReminderMessage(booking.getId(), booking.getContactName(), email,
                 booking.getShopName(), booking.getShopPhone(), booking.getServiceName(),
-                booking.getStartsAt());
+                booking.getStartsAt(), cancelToken);
     }
 
     /**
      * Describes the reminder by booking id only.
      *
-     * <p>Replaces the record's generated {@code toString}, which would print the name and
-     * email into any log line or test failure that mentions the message (GDPR).
+     * <p>Replaces the record's generated {@code toString}, which would print the name,
+     * email and cancel token into any log line or test failure that mentions the
+     * message (GDPR).
      *
      * @return for example {@code "ReminderMessage[bookingId=7]"}
      */

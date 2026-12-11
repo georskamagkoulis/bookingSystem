@@ -39,14 +39,13 @@ class DefaultOwnerBookingService implements OwnerBookingService {
     public OwnerBookingResponse cancel(long businessId, long bookingId) {
         Booking booking = bookings.findByIdAndBusinessId(bookingId, businessId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
-        if (booking.isActive()) {
-            if (booking.hasStarted(LocalDateTime.now(clock))) {
-                throw new InvalidBookingException(
-                        "An appointment that has already started cannot be cancelled");
-            }
-            // A managed entity: the change is written when the transaction commits.
-            booking.cancel();
+        if (!booking.cancelUnlessStarted(LocalDateTime.now(clock))) {
+            throw new InvalidBookingException(
+                    "An appointment that has already started cannot be cancelled");
         }
+        // Flushes the new status, then kills the customer's cancel link as well. The
+        // booking is detached afterwards; its customer and offering are already loaded.
+        bookings.forgetCancelToken(booking.getId());
         return OwnerBookingResponse.from(booking);
     }
 }

@@ -21,22 +21,20 @@ import static org.mockito.Mockito.verify;
 class EmailNotificationSenderTest {
 
     private static final String FROM = "Κράτηση <no-reply@booking.test>";
+    private static final String TOKEN = "Zm9yLXRlc3RzLW9ubHktbm90LWEtcmVhbC10b2tlbiE";
+    private static final String CANCEL_PAGE = "https://shop.example/cancel.html";
     private static final ReminderMessage REMINDER = new ReminderMessage(7L, "Nikos P",
             "nikos@example.com", "Kostas Barber", "2101234567", "Haircut",
-            LocalDateTime.of(2026, 3, 3, 9, 5));
+            LocalDateTime.of(2026, 3, 3, 9, 5), TOKEN);
 
     private final JavaMailSender mailSender = mock(JavaMailSender.class);
     private final EmailNotificationSender emailSender =
-            new EmailNotificationSender(mailSender, FROM);
+            new EmailNotificationSender(mailSender, FROM, "");
 
     @Test
     void sendsPlainTextReminderInGreekToTheBookingsEmail() {
-        emailSender.sendReminder(REMINDER);
+        SimpleMailMessage mail = sentBy(emailSender);
 
-        ArgumentCaptor<SimpleMailMessage> captor =
-                ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(mailSender).send(captor.capture());
-        SimpleMailMessage mail = captor.getValue();
         assertThat(mail.getFrom()).isEqualTo(FROM);
         assertThat(mail.getTo()).containsExactly("nikos@example.com");
         assertThat(mail.getSubject()).isEqualTo("Υπενθύμιση ραντεβού: Kostas Barber");
@@ -46,6 +44,42 @@ class EmailNotificationSenderTest {
                 .contains("Υπηρεσία: Haircut")
                 .contains("Πότε: Τρίτη 3 Μαρτίου 2026, 09:05 (ώρα Ελλάδας)")
                 .contains("ενημερώστε το κατάστημα στο 2101234567");
+    }
+
+    @Test
+    void hasNoCancelLinkWithoutACancelPage() {
+        assertThat(sentBy(emailSender).getText())
+                .doesNotContain(TOKEN)
+                .doesNotContain("ακυρώστε");
+    }
+
+    @Test
+    void carriesTheCancelLinkWithTheTokenAsFragmentWhenThePageIsSet() {
+        EmailNotificationSender withLink =
+                new EmailNotificationSender(mailSender, FROM, CANCEL_PAGE);
+
+        assertThat(sentBy(withLink).getText())
+                .contains("ακυρώστε το ραντεβού σας εδώ:\n" + CANCEL_PAGE + "#" + TOKEN + "\n")
+                .contains("ή ενημερώστε το κατάστημα στο 2101234567");
+    }
+
+    @Test
+    void refusesToStartWithAnUnsafeCancelPage() {
+        for (String page : new String[] {"http://shop.example/cancel", "ftp://shop.example",
+                "https://shop.example/cancel#x", "cancel.html", "https://bad host/"}) {
+            assertThatThrownBy(() -> new EmailNotificationSender(mailSender, FROM, page))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("BOOKING_CANCEL_PAGE_URL");
+        }
+    }
+
+    @Test
+    void acceptsALocalCancelPageForDevelopment() {
+        EmailNotificationSender local = new EmailNotificationSender(mailSender, FROM,
+                "http://localhost:5500/cancel.html");
+
+        assertThat(sentBy(local).getText())
+                .contains("http://localhost:5500/cancel.html#" + TOKEN);
     }
 
     @Test
@@ -61,13 +95,21 @@ class EmailNotificationSenderTest {
 
     @Test
     void refusesToStartWithoutFromAddress() {
-        assertThatThrownBy(() -> new EmailNotificationSender(mailSender, " "))
+        assertThatThrownBy(() -> new EmailNotificationSender(mailSender, " ", ""))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("BOOKING_MAIL_FROM");
     }
 
     @Test
-    void reminderToStringHidesPersonalData() {
+    void reminderToStringHidesPersonalDataAndTheToken() {
         assertThat(REMINDER.toString()).isEqualTo("ReminderMessage[bookingId=7]");
+    }
+
+    private SimpleMailMessage sentBy(EmailNotificationSender sender) {
+        sender.sendReminder(REMINDER);
+        ArgumentCaptor<SimpleMailMessage> captor =
+                ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(captor.capture());
+        return captor.getValue();
     }
 }

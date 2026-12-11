@@ -28,7 +28,8 @@ public interface OwnerBookingService {
     /**
      * Cancels a booking and frees its slot.
      *
-     * <p>Cancelling an already cancelled booking changes nothing and answers the same.
+     * <p>The customer's cancel link stops working as well. Cancelling an already
+     * cancelled booking changes nothing and answers the same.
      *
      * @param businessId the owner's business, from the token
      * @param bookingId the booking to cancel

@@ -38,6 +38,9 @@ class SecurityConfig {
     /** The authority Spring derives from the token's {@code scope} claim. */
     private static final String OWNER_AUTHORITY = "SCOPE_" + TokenClaims.OWNER_SCOPE;
 
+    /** The customer's cancel endpoints; the token travels in the body, never in the URL. */
+    private static final String CANCELLATIONS = "/api/public/cancellations/";
+
     /**
      * Builds the security rules for every request.
      *
@@ -69,6 +72,10 @@ class SecurityConfig {
                         // it is listed here, instead of being public by accident.
                         .requestMatchers(HttpMethod.GET, "/api/businesses/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/businesses/*/bookings").permitAll()
+                        // The cancel link's token in the body is the proof. POST only, so link
+                        // scanners (GET) reach nothing.
+                        .requestMatchers(HttpMethod.POST, CANCELLATIONS + "lookup",
+                                CANCELLATIONS + "cancel").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers("/api/owner/**").hasAuthority(OWNER_AUTHORITY)
                         // Spring Boot forwards errors here; without it every error became 401.
@@ -100,9 +107,10 @@ class SecurityConfig {
     /**
      * Lists which web pages may call the API from a browser.
      *
-     * <p>Only the public endpoints the booking page uses. Login and owner endpoints get no
-     * CORS rules until there is an owner page with an origin of its own, so until then a
-     * script on the booking page cannot call them from a browser. No cookies anywhere.
+     * <p>Only the public endpoints the booking and cancel pages use. Login and owner
+     * endpoints get no CORS rules until there is an owner page with an origin of its own,
+     * so until then a script on the booking page cannot call them from a browser. No
+     * cookies anywhere.
      *
      * @param cors the allowed origins
      * @return the CORS rules per path
@@ -118,6 +126,9 @@ class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/health", publicApi);
         source.registerCorsConfiguration("/api/businesses/**", publicApi);
+        CorsConfiguration cancellations = new CorsConfiguration(publicApi);
+        cancellations.setAllowedMethods(List.of(HttpMethod.POST.name()));
+        source.registerCorsConfiguration(CANCELLATIONS + "*", cancellations);
         return source;
     }
 }

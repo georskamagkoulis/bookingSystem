@@ -29,7 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * background thread and no waiting are involved: each test calls one run directly.
  */
 @DataJpaTest
-@Import({DefaultReminderService.class, ServiceTestSupport.FixedClockConfig.class})
+@Import({DefaultReminderService.class, ServiceTestSupport.FixedClockConfig.class,
+        ServiceTestSupport.TokenConfig.class})
 class ReminderSchedulerTest {
 
     /** "Now" as the shop's local time; see {@link ServiceTestSupport#NOW}. */
@@ -75,9 +76,12 @@ class ReminderSchedulerTest {
 
         scheduler.sendDueReminders();
 
-        assertThat(sender.sent).singleElement().isEqualTo(new ReminderMessage(
-                booking.getId(), "Nikos P", "nikos@example.com", "Kostas Barber",
-                "2101234567", "Haircut", LOCAL_NOW.plusHours(23)));
+        assertThat(sender.sent).singleElement()
+                .usingRecursiveComparison()
+                .ignoringFields("cancelToken")
+                .isEqualTo(new ReminderMessage(booking.getId(), "Nikos P", "nikos@example.com",
+                        "Kostas Barber", "2101234567", "Haircut", LOCAL_NOW.plusHours(23),
+                        "not compared"));
     }
 
     @Test
@@ -165,6 +169,40 @@ class ReminderSchedulerTest {
         assertThat(reloaded(working).getReminderSentAt()).contains(NOW);
     }
 
+    @Test
+    void storesOnlyTheHashOfTheCancelToken() {
+        Booking booking = bookAt(LOCAL_NOW.plusHours(23), "nikos@example.com");
+
+        scheduler.sendDueReminders();
+
+        String token = sender.firstSentToken();
+        assertThat(token).hasSize(43);
+        em.flush();
+        em.clear();
+        assertThat(bookings.findByCancelTokenHash(CancelTokens.hash(token)))
+                .map(Booking::getId)
+                .contains(booking.getId());
+        assertThat(bookings.findByCancelTokenHash(token)).isEmpty();
+    }
+
+    @Test
+    void preparingTheReminderAgainReplacesTheCancelToken() {
+        Booking booking = bookAt(LOCAL_NOW.plusHours(23), "nikos@example.com");
+        sender.failFor(booking.getId());
+        scheduler.sendDueReminders();
+        String failedToken = sender.firstAttemptedToken();
+
+        sender.recover();
+        scheduler.sendDueReminders();
+
+        String sentToken = sender.firstSentToken();
+        assertThat(sentToken).isNotEqualTo(failedToken);
+        em.flush();
+        em.clear();
+        assertThat(bookings.findByCancelTokenHash(CancelTokens.hash(failedToken))).isEmpty();
+        assertThat(bookings.findByCancelTokenHash(CancelTokens.hash(sentToken))).isPresent();
+    }
+
     private Booking bookAt(LocalDateTime start, String email) {
         Booking booking = em.persist(new Booking(shop.haircut(), nikos,
                 new BookingContact("Nikos P", email), start, NOW));
@@ -179,14 +217,16 @@ class ReminderSchedulerTest {
         return bookings.findById(booking.getId()).orElseThrow();
     }
 
-    /** Records every accepted reminder and fails, like a mail server, for chosen ids. */
+    /** Records every attempt and fails, like a mail server, for chosen ids. */
     private static final class RecordingSender implements NotificationSender {
 
         private final List<ReminderMessage> sent = new ArrayList<>();
         private final Set<Long> failingIds = new HashSet<>();
+        private final List<String> attemptedTokens = new ArrayList<>();
 
         @Override
         public void sendReminder(ReminderMessage reminder) {
+            attemptedTokens.add(reminder.cancelToken());
             if (failingIds.contains(reminder.bookingId())) {
                 throw new NotificationFailedException("Reminder for booking "
                         + reminder.bookingId() + " failed",
@@ -201,6 +241,14 @@ class ReminderSchedulerTest {
 
         void recover() {
             failingIds.clear();
+        }
+
+        String firstSentToken() {
+            return sent.getFirst().cancelToken();
+        }
+
+        String firstAttemptedToken() {
+            return attemptedTokens.getFirst();
         }
 
         List<Long> sentIds() {

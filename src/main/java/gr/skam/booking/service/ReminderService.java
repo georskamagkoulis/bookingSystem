@@ -21,6 +21,12 @@ public interface ReminderService {
      * Cancelled bookings and bookings that have already started are never included. A
      * booking made less than 24 hours ahead is due at once.
      *
+     * <p>Each due booking gets a new secret cancel token; only its hash is saved, when
+     * this method's transaction commits, so before any reminder is sent. Preparing the
+     * same reminder again replaces the hash: a resent reminder gets a new token, and the
+     * link of any earlier email for that booking stops working. This happens after a
+     * failed attempt, and also when an email went out but could not be marked as sent.
+     *
      * @return the due reminders, earliest appointment first; empty if there are none
      */
     List<ReminderMessage> dueReminders();

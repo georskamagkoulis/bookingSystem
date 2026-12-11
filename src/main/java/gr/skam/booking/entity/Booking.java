@@ -73,6 +73,12 @@ public class Booking {
     @Column(name = "reminder_sent_at")
     private Instant reminderSentAt;
 
+    // SHA-256 (hex) of the customer's cancel token, never the token itself. Unique, so the
+    // lookup by hash uses an index and can match at most one booking. Null until the
+    // first reminder is prepared.
+    @Column(name = "cancel_token_hash", unique = true, length = 64)
+    private String cancelTokenHash;
+
     /** Required by JPA, which instantiates entities through reflection. */
     protected Booking() {
     }
@@ -109,6 +115,38 @@ public class Booking {
     /** Frees the slot. Cancelling an already cancelled booking changes nothing. */
     public void cancel() {
         status = BookingStatus.CANCELLED;
+    }
+
+    /**
+     * Cancels the booking, unless the appointment has already started.
+     *
+     * <p>An already cancelled booking stays cancelled and counts as success, so repeating
+     * a cancel request gives the same answer.
+     *
+     * @param now the current local time of the shop, from the injected clock
+     * @return {@code true} if the booking is cancelled afterwards; {@code false} if it is
+     *         still confirmed because its appointment has started
+     */
+    public boolean cancelUnlessStarted(LocalDateTime now) {
+        if (isActive() && hasStarted(now)) {
+            return false;
+        }
+        cancel();
+        return true;
+    }
+
+    /**
+     * Sets the hash of the secret token that lets the customer cancel this booking.
+     *
+     * <p>Replaces any earlier hash, so only the newest link works; this happens whenever
+     * the reminder is prepared again, for example after a failed attempt.
+     *
+     * @param tokenHash the SHA-256 of the token in lower-case hex; must not be
+     *                  {@code null}
+     * @throws NullPointerException if {@code tokenHash} is {@code null}
+     */
+    public void replaceCancelTokenHash(String tokenHash) {
+        cancelTokenHash = Objects.requireNonNull(tokenHash, "tokenHash");
     }
 
     /**
